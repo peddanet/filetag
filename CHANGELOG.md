@@ -54,6 +54,10 @@ versions: [Semantic Versioning](https://semver.org/).
   must be a no-reply address or stand alone in the allow list. The lists
   moved to `~/.config/filetag/privacy/`; lists in the old place are moved on
   the first run. Samples in `examples/privacy/`.
+- XDG folders: the database moves to `~/.local/state/filetag/filetag.db`,
+  the private prompts to `~/.config/filetag/prompts/`. The first start of
+  `filetag` moves both from `~/.local/share/filetag/`, never overwrites and
+  reports every move. `FILETAG_HOME` still puts everything into one folder.
 
 ## [0.1.0] - 2026-11-17
 

@@ -57,17 +57,50 @@ def fixture_tree(tmp_path: Path) -> Path:
 
 
 def test_home_default_env_and_ensure(tmp_path: Path) -> None:
-    """The data folder follows $FILETAG_HOME and is created private.
+    """The folders follow the XDG layout or $FILETAG_HOME; the state folder is created private.
 
     Args:
         tmp_path: pytest fixture with an empty folder.
     """
-    assert Home({}).root == Path("~/.local/share/filetag").expanduser()
+    default = Home({})
+    assert default.database == Path.home() / ".local" / "state" / "filetag" / "filetag.db"
+    assert default.prompts == Path.home() / ".config" / "filetag" / "prompts"
+    xdg = Home({"XDG_STATE_HOME": str(tmp_path / "s"), "XDG_CONFIG_HOME": "relative"})
+    assert xdg.database == tmp_path / "s" / "filetag" / "filetag.db"
+    assert xdg.prompts == Path.home() / ".config" / "filetag" / "prompts"
     home = Home({"FILETAG_HOME": str(tmp_path / "h")})
     assert home.database == tmp_path / "h" / "filetag.db"
+    assert home.prompts == tmp_path / "h" / "prompts"
     assert home.ensure().is_dir()
     assert (tmp_path / "h").stat().st_mode & 0o777 == 0o700
     assert Home().root.is_absolute()
+
+
+def test_home_moves_the_old_layout_once(tmp_path: Path) -> None:
+    """Database and prompts move from the old folder; existing targets are never overwritten.
+
+    Args:
+        tmp_path: pytest fixture with an empty folder.
+    """
+    old = tmp_path / "old"
+    (old / "prompts").mkdir(parents=True)
+    (old / "filetag.db").write_text("db", encoding="utf-8")
+    (old / "filetag.db-wal").write_text("wal", encoding="utf-8")
+    (old / "prompts" / "caption.txt").write_text("p", encoding="utf-8")
+    (old / "venv").mkdir()
+    home = Home({"XDG_STATE_HOME": str(tmp_path / "s"), "XDG_CONFIG_HOME": str(tmp_path / "c")})
+    (tmp_path / "s" / "filetag").mkdir(parents=True)
+    (tmp_path / "s" / "filetag" / "filetag.db-wal").write_text("newer", encoding="utf-8")
+    report = home.migrate(old)
+    assert home.database.read_text(encoding="utf-8") == "db"
+    assert (home.prompts / "caption.txt").read_text(encoding="utf-8") == "p"
+    assert (tmp_path / "s" / "filetag" / "filetag.db-wal").read_text(encoding="utf-8") == "newer"
+    assert (old / "filetag.db-wal").exists() and (old / "venv").is_dir()
+    assert sum(line.startswith("moved") for line in report) == 2
+    assert sum(line.startswith("kept") for line in report) == 1
+    assert home.migrate(old) == [f"kept {old / 'filetag.db-wal'}: {tmp_path / 's' / 'filetag' / 'filetag.db-wal'}"
+                                 " exists already"]
+    assert not Home({"FILETAG_HOME": str(tmp_path / "h")}).migrate(old)
 
 
 def test_fingerprint_small_large_and_errors(tmp_path: Path) -> None:

@@ -49,44 +49,24 @@ More: `docs/developer.md`.
 
 ## Folders
 
-Everything of an installation lives in two places of the user's home
-directory, following the XDG convention for user data and executables:
-
-~~~text
-~/.local/share/filetag/        one folder for all data of the tool
-  venv/                        installed release
-  config.toml                  settings (planned)
-  filetag.db                   database (filetag scan, filetag status)
-  logs/                        run logs (planned)
-  privacy/denylist.txt         terms that must never enter the repository
-  privacy/allowlist.txt        phrases in which a listed term is permitted
-~/.local/bin/filetag           link to venv/bin/filetag
-~/.local/bin/filetag-worker    link to venv/bin/filetag-worker
-~/Projects/filetag/            source checkout for development (own .venv)
-~~~
-
-`$FILETAG_HOME` replaces `~/.local/share/filetag` when set.
+XDG layout: settings and private prompts in `~/.config/filetag/`, the
+database in `~/.local/state/filetag/`, the installed release in
+`~/.local/share/filetag/venv/`, the commands in `~/.local/bin/`. Details
+and the one-time move from older versions: `docs/user-guide.md`, chapter
+"Folders".
 
 ## Installation
 
-Only from release tags, into a venv of the normal user. One package
-contains controller and worker:
+Only pushed release tags, into a venv of the normal user, from a clone:
 
 ~~~bash
-TAG=v0.1.0
-python3 -m venv ~/.local/share/filetag/venv
-~/.local/share/filetag/venv/bin/pip install "filetag @ git+https://github.com/peddanet/filetag@$TAG"
+cd ~/Projects/filetag && git fetch --tags && ./install.sh vX.Y.Z && ~/.local/bin/filetag --version
 ~~~
 
-Links into `~/.local/bin` (on the `PATH` of a login shell):
-
-~~~bash
-mkdir -p ~/.local/bin
-ln -sfn ~/.local/share/filetag/venv/bin/filetag ~/.local/bin/filetag
-ln -sfn ~/.local/share/filetag/venv/bin/filetag-worker ~/.local/bin/filetag-worker
-~~~
-
-A GPU host that only runs the worker needs only the second link.
+`install.sh` creates `~/.local/share/filetag/venv/`, installs the tag there
+and links `~/.local/bin/filetag` and `~/.local/bin/filetag-worker`
+(`~/.local/bin` is on the `PATH` of a login shell). Controller and worker
+are the same package.
 
 ## Documentation
 

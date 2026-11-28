@@ -56,11 +56,12 @@ class AnalysisRequest:
 def load_prompts(home: Home, caption: str | None, summary: str | None) -> dict[str, str]:
     """Read private prompt files.
 
-    Files named on the command line win; otherwise ``prompts/caption.txt`` and
-    ``prompts/summary.txt`` in the data folder are used when they exist.
+    Files named on the command line win; otherwise ``caption.txt`` and
+    ``summary.txt`` in the prompt folder (``~/.config/filetag/prompts``) are
+    used when they exist.
 
     Args:
-        home: Data folder.
+        home: Folders of the installation.
         caption: File given for the frame prompt, or None.
         summary: File given for the summary prompt, or None.
 
@@ -70,7 +71,7 @@ def load_prompts(home: Home, caption: str | None, summary: str | None) -> dict[s
     chosen = {"caption_prompt": caption, "summary_prompt": summary}
     prompts = {}
     for option, name in PROMPT_FILES.items():
-        path = Path(chosen[option] or home.root / "prompts" / name)
+        path = Path(chosen[option] or home.prompts / name)
         if chosen[option] or path.is_file():
             prompts[option] = path.read_text(encoding="utf-8").strip()
     return prompts

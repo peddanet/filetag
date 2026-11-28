@@ -7,8 +7,40 @@ versions. This guide grows with every release.
 
 ## Install
 
-Follow "Installation" in `README.md`: one venv below `~/.local/share/filetag/`,
-all packages from one release tag in one `pip` call.
+From a clone of the repository, as normal user (`install.sh` installs only a
+release tag that is on GitHub):
+
+~~~bash
+cd ~/Projects/filetag && git fetch --tags && ./install.sh vX.Y.Z && ~/.local/bin/filetag --version
+~~~
+
+The same command installs controller and worker; which role a computer has
+is decided by how it is used.
+
+## Folders
+
+filetag follows the XDG convention: each kind of file has its own base
+folder, and filetag has one sub-folder in each.
+
+| Folder | What lives there | Variable that moves it |
+|---|---|---|
+| `~/.config/filetag/` | settings, private prompts (`prompts/caption.txt`, `prompts/summary.txt`), `release.conf` of a developer, privacy lists of a developer | `XDG_CONFIG_HOME` |
+| `~/.local/state/filetag/` | database `filetag.db`, later logs and run history | `XDG_STATE_HOME` |
+| `~/.local/share/filetag/` | the installed release (`venv/`) | `XDG_DATA_HOME` |
+| `~/.cache/filetag/` | files that can be made again (nothing yet) | `XDG_CACHE_HOME` |
+| `~/.local/bin/` | the commands `filetag` and `filetag-worker` (links into the venv) | - |
+
+A variable counts only when it holds an absolute path. `FILETAG_HOME` puts
+database and prompts into one folder instead (tests, portable setups).
+
+Versions before the XDG layout kept the database and the prompts in
+`~/.local/share/filetag/`. The first start of a newer `filetag` moves them,
+never overwrites an existing file, and prints one line per move on the
+error output, e.g.
+`filetag: moved /home/USER/.local/share/filetag/filetag.db -> /home/USER/.local/state/filetag/filetag.db`.
+Back up `~/.config/filetag/` and `~/.local/state/filetag/`; the venv is
+rebuilt by `install.sh`, the cache is expendable. More:
+[XDG Base Directory Specification](https://specifications.freedesktop.org/basedir-spec/latest/).
 
 ## Use case: check a worker
 
@@ -46,7 +78,7 @@ runs as the normal user who can read the folder; no `sudo`.
 
    ~~~text
    scan done: 1234 files, 1230 new contents, 1234 new paths, 0 changed, 0 unchanged, 0 missing, 0 errors
-   database: /home/USER/.local/share/filetag/filetag.db
+   database: /home/USER/.local/state/filetag/filetag.db
    ~~~
 
    * *new contents*: files whose content was not known yet. Two hardlinks
@@ -83,7 +115,7 @@ Notes:
 
 1. For one command: `filetag scan /path/to/archive --db /path/to/test.db`.
 2. For all commands: `export FILETAG_HOME=/path/to/folder`; the database is
-   then `/path/to/folder/filetag.db`.
+   then `/path/to/folder/filetag.db` (and the prompts `/path/to/folder/prompts/`).
 
 ## Use case: see what the database holds
 
@@ -91,7 +123,7 @@ Notes:
 2. Example output:
 
    ~~~text
-   database: /home/USER/.local/share/filetag/filetag.db (schema 1)
+   database: /home/USER/.local/state/filetag/filetag.db (schema 1)
    files:    audio 3, document 12, image 410, other 7, video 802
    paths:    1240 present, 2 missing
    last run: 4 scan done 2026-11-18T09:12:03+00:00 2026-11-18T09:14:40+00:00
@@ -132,8 +164,8 @@ controller. The copy is removed at the end of the job.
 | `--prompt FILE`, `--summary-prompt FILE` | own instructions for this run |
 | `--force` | analyse again although this model already has a result |
 
-Own instructions can also be kept in `prompts/caption.txt` and
-`prompts/summary.txt` in the data folder; they are used automatically, sent
+Own instructions can also be kept in `~/.config/filetag/prompts/caption.txt`
+and `~/.config/filetag/prompts/summary.txt`; they are used automatically, sent
 only inside the job and never appear on a command line. Whatever the
 instruction says, a frame answered with `FLAGGED` stops the file: nothing is
 stored and the file needs a review by a person.

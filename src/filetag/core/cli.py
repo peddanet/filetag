@@ -36,7 +36,7 @@ class Cli:
         Args:
             tagger: Language rules; default ``LanguageTagger()``.
             namer: Name builder; default ``FlatNamer()``.
-            home: Data folder; default ``Home()`` (``$FILETAG_HOME``).
+            home: Folders; default ``Home()`` (XDG layout or ``$FILETAG_HOME``).
         """
         self.tagger = tagger or LanguageTagger()
         self.namer = namer or FlatNamer()
@@ -66,7 +66,7 @@ class Cli:
         scan.add_argument("--exclude-ext", action="append", dest="exclude", default=[],
                           metavar="EXT", help="never files with this extension (repeatable)")
         scan.add_argument("--db", default=None, help="database file; default "
-                          "$FILETAG_HOME/filetag.db")
+                          "~/.local/state/filetag/filetag.db")
         status = sub.add_parser("status", help="summarise the database")
         status.add_argument("--db", default=None, help="database file")
         analyze = sub.add_parser("analyze", help="describe video files with an AI model")
@@ -268,4 +268,7 @@ def main() -> int:
     Returns:
         Exit code.
     """
-    return Cli().run(sys.argv[1:])
+    cli = Cli()
+    for line in cli.home.migrate():
+        print(f"filetag: {line}", file=sys.stderr)
+    return cli.run(sys.argv[1:])
