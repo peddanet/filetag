@@ -41,6 +41,19 @@ versions: [Semantic Versioning](https://semver.org/).
   `filetag.providers` with one version in `src/filetag/__init__.py`. Every
   host installs the same package; the commands `filetag` and `filetag-worker`
   are unchanged. Development setup: `pip install -e '.[dev]'`.
+- Development follows dev-conventions bundle v23: `tools/release.sh`
+  (GitHub variant), `tools/same-code.sh`, `tools/review.sh`,
+  `tools/output.sh`, `tools/answers.sh`, `tools/pytest_progress.py` and
+  `tools/bundle_tests.py` byte for byte from the bundle (`tools/bundle.sha256`);
+  `tools/check.sh` from the bundle template with the new gate `shell`, line
+  length 120, a gate cache per tree and parallel tests; CI with one step per
+  gate; `install.sh` installs a pushed release tag into
+  `~/.local/share/filetag/venv/`.
+- The privacy gate fails without local terms (only CI skips it), also scans
+  tag annotations and checks every author, committer and tagger: an address
+  must be a no-reply address or stand alone in the allow list. The lists
+  moved to `~/.config/filetag/privacy/`; lists in the old place are moved on
+  the first run. Samples in `examples/privacy/`.
 
 ## [0.1.0] - 2026-11-17
 
