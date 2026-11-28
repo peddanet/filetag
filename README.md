@@ -13,17 +13,20 @@ provenance in the database; `filetag status` summarises it.
 
 ## Architecture
 
+One distribution `filetag` with four parts. Every host installs all of
+it; its configuration decides whether it acts as controller, worker or both.
+
 ~~~text
-packages/
-  protocol/   filetag-protocol   job and result format (JSON), versioned
-  core/       filetag-core       controller: scan, queue, database, language
-                                 rules, flat view, backend selection  (CLI: filetag)
-  worker/     filetag-worker     media analysis: frames, shots, speech,
-                                 embeddings; calls a model backend    (CLI: filetag-worker)
-  providers/  filetag-providers  model backends (local servers, cloud APIs),
-                                 profiles with policy facts, setup assistant
-deploy/                          configuration for a GPU host (inference server,
-                                 RAM work area, service unit)
+src/filetag/
+  protocol/   job and result format (JSON), versioned
+  core/       controller: scan, queue, database, language rules, flat view,
+              backend selection                                  (CLI: filetag)
+  worker/     media analysis: frames, shots, speech, embeddings;
+              calls a model backend                              (CLI: filetag-worker)
+  providers/  model backends (local servers, cloud APIs), profiles with
+              policy facts, setup assistant
+deploy/       configuration for a GPU host (inference server, RAM work area,
+              service unit)
 ~~~
 
 | Mode | controller | worker | model |
@@ -66,19 +69,13 @@ directory, following the XDG convention for user data and executables:
 
 ## Installation
 
-Only from release tags, into a venv of the normal user. All needed
-packages are given in **one** pip call, so their mutual dependencies are
-resolved from the same tag and never looked up on PyPI:
+Only from release tags, into a venv of the normal user. One package
+contains controller and worker:
 
 ~~~bash
 TAG=v0.1.0
-URL="git+https://github.com/peddanet/filetag@$TAG"
 python3 -m venv ~/.local/share/filetag/venv
-~/.local/share/filetag/venv/bin/pip install \
-  "filetag-protocol @ $URL#subdirectory=packages/protocol" \
-  "filetag-providers @ $URL#subdirectory=packages/providers" \
-  "filetag-core @ $URL#subdirectory=packages/core" \
-  "filetag-worker @ $URL#subdirectory=packages/worker"
+~/.local/share/filetag/venv/bin/pip install "filetag @ git+https://github.com/peddanet/filetag@$TAG"
 ~~~
 
 Links into `~/.local/bin` (on the `PATH` of a login shell):
@@ -89,8 +86,7 @@ ln -sfn ~/.local/share/filetag/venv/bin/filetag ~/.local/bin/filetag
 ln -sfn ~/.local/share/filetag/venv/bin/filetag-worker ~/.local/bin/filetag-worker
 ~~~
 
-A GPU host that only runs the worker can leave out `filetag-core` and the
-first link.
+A GPU host that only runs the worker needs only the second link.
 
 ## Documentation
 

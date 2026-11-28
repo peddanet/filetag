@@ -104,7 +104,7 @@ Notes:
 
 The controller keeps the archive and the database; the worker only computes.
 
-1. Install `filetag-core` on the controller and `filetag-worker` on the worker.
+1. Install filetag on the controller and on the worker (the same package).
 2. On the worker: install Ollama and a model that reads images.
 3. Make sure `ssh WORKER true` works **without a password prompt**. filetag
    uses SSH keys only (`BatchMode=yes`).

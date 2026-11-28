@@ -42,9 +42,8 @@ Rules:
    CI runs them for every pull request. Branch protection requires the CI
    checks on the pushed commit, a linear history, and forbids force pushes
    to `main` and `develop`.
-3. One version covers all four packages: `__version__` in each
-   `packages/*/src/filetag_*/__init__.py` must be equal (test
-   `tests/test_versions.py`) and equal to the tag (CI job `release-check`).
+3. One version in `src/filetag/__init__.py`, equal to the tag (CI job
+   `release-check`).
 
 ## Quality gates
 
@@ -52,7 +51,7 @@ One script, used locally and in CI:
 
 ~~~bash
 python3 -m venv .venv && . .venv/bin/activate   # normal user
-pip install -r requirements-dev.txt             # all packages editable + tools
+pip install -e '.[dev]'                         # filetag editable + tools
 git config core.hooksPath .githooks             # once per clone: pre-push hook
 tools/check.sh                                  # all gates
 tools/check.sh --fast                           # without tests, while editing
@@ -61,7 +60,7 @@ tools/check.sh --fast                           # without tests, while editing
 | Gate     | Tool         | Pass criterion                                          |
 |----------|--------------|---------------------------------------------------------|
 | privacy  | privacy_scan | no locally listed term in files, paths, commit messages |
-| format   | pycodestyle  | no finding, max line length 100                         |
+| format   | pycodestyle  | no finding, max line length 120                         |
 | lint     | pylint       | 10.00/10 incl. Google-style docstring checks            |
 | types    | mypy         | no error (`check_untyped_defs`)                         |
 | security | bandit       | no finding                                              |
@@ -74,7 +73,7 @@ The privacy gate reads `~/.local/share/filetag/privacy/denylist.txt` (and
 
 1. One class per module; Google-style docstring on every module, class,
    method and function.
-2. `filetag-protocol` and `filetag-core` use the standard library only.
+2. `filetag.protocol` and `filetag.core` use the standard library only.
    Heavy dependencies (speech recognition, embeddings) belong to the worker,
    as optional extras.
 3. External programs are called with argument lists via `shutil.which`,

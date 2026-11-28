@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from filetag_protocol import PROTOCOL_VERSION, Job, ProtocolError, Result
+from filetag.protocol import PROTOCOL_VERSION, Job, ProtocolError, Result
 
 JOB_ID = "0123456789abcdef0123456789abcdef"
 SHA = "a" * 64

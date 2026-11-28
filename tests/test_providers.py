@@ -3,7 +3,7 @@ import datetime
 
 import pytest
 
-from filetag_providers import Profile, ProfileRegistry
+from filetag.providers import Profile, ProfileRegistry
 
 CHECKED = datetime.date(2026, 11, 14)
 

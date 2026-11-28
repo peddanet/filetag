@@ -7,16 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from filetag_core import indexer as indexer_module
-from filetag_core.cli import Cli
-from filetag_core.database import Database
-from filetag_core.entry import ScanEntry
-from filetag_core.filekind import KindClassifier
-from filetag_core.fingerprint import Fingerprinter
-from filetag_core.home import Home
-from filetag_core.indexer import Indexer, utc_now
-from filetag_core.scanner import Scanner
-from filetag_core.summary import ScanSummary
+from filetag.core import indexer as indexer_module
+from filetag.core.cli import Cli
+from filetag.core.database import Database
+from filetag.core.entry import ScanEntry
+from filetag.core.filekind import KindClassifier
+from filetag.core.fingerprint import Fingerprinter
+from filetag.core.home import Home
+from filetag.core.indexer import Indexer, utc_now
+from filetag.core.scanner import Scanner
+from filetag.core.summary import ScanSummary
 
 
 def write(path: Path, data: bytes) -> Path:

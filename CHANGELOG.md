@@ -1,7 +1,7 @@
 # Changelog
 
 All notable changes are documented here. Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/);
-versions: [Semantic Versioning](https://semver.org/). One version covers all packages.
+versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
@@ -32,6 +32,15 @@ versions: [Semantic Versioning](https://semver.org/). One version covers all pac
 - `filetag models`, `filetag show`, `filetag search`;
   `filetag-worker models` and `filetag-worker job`.
 - Database schema version 2: `analyses` and `captions`.
+
+### Changed
+
+- One distribution `filetag` instead of the four packages `filetag-protocol`,
+  `filetag-core`, `filetag-worker` and `filetag-providers`: the parts are now
+  the sub-packages `filetag.protocol`, `filetag.core`, `filetag.worker` and
+  `filetag.providers` with one version in `src/filetag/__init__.py`. Every
+  host installs the same package; the commands `filetag` and `filetag-worker`
+  are unchanged. Development setup: `pip install -e '.[dev]'`.
 
 ## [0.1.0] - 2026-11-17
 

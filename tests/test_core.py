@@ -1,10 +1,10 @@
 """Tests of the language rules, the flat-view names and the controller CLI."""
 import pytest
 
-from filetag_core import __version__
-from filetag_core.cli import Cli, main
-from filetag_core.flatname import FlatNamer
-from filetag_core.language import LanguageTagger
+from filetag.core import __version__
+from filetag.core.cli import Cli, main
+from filetag.core.flatname import FlatNamer
+from filetag.core.language import LanguageTagger
 
 
 @pytest.mark.parametrize("code, tag", [(None, ""), ("", ""), ("en", ""), ("EN", ""),
