@@ -5,6 +5,29 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
+### Added
+
+- `filetag update`: installs a newer release (with `install.sh` of the clone
+  or with pip), applies and releases delivered patch archives
+  (`filetag-feature-<name>.tar.gz`, `filetag-hotfix-<name>.tar.gz`) from
+  `~/Downloads`, continues or gives up a stopped release (`--resume`,
+  `--abandon`) and updates worker hosts over SSH (`--host`). Port of the
+  bundle's `reference/mediatools-apply-release.sh`; older browser copies of an
+  archive are moved, never deleted.
+- Live update: `filetag reload` asks running jobs to switch to the installed
+  release; `filetag analyze` checks after every stored file and continues as
+  the new release (same process id, same arguments, analysed files skipped).
+- `python -m filetag` runs the controller command line.
+- `filetag.split`: logic for splitting a recording along a timetable, ported
+  from the prototype `aicd_split` v12 - timetable and stream clock, talk
+  boundaries from loudness values (all thresholds as settings), hand-set
+  boundaries (`fixes.csv`), pieces that cover the whole stream. Short
+  remainders are attached to a neighbouring piece instead of being dropped;
+  a single pre-talk part is named `_0-<Label>`. Not yet reachable from the
+  command line.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added
