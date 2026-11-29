@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from filetag_providers import ProfileRegistry
-from filetag_worker.cli import WorkerCli, main
-from filetag_worker.health import Health
+from filetag.providers import ProfileRegistry
+from filetag.worker.cli import WorkerCli, main
+from filetag.worker.health import Health
 
 
 def test_health_reports_missing_programs():

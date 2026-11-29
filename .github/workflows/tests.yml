@@ -1,57 +1,102 @@
+# tests.yml - CI of filetag, from templates/ci.yml of dev-conventions bundle v23.
+#
+# The project keeps its workflow file and name (quality-gates); everything
+# else follows the template.
+#
+# Which event runs what - every tree is gated once, never twice:
+#   pull_request into main/develop  job "gates (<version>)" on the merge
+#                                    result; these are the required checks
+#                                    of the branch protection
+#   push of a tag v*                 job "release-check" only (tag on main,
+#                                    tag = __version__, a few seconds): the
+#                                    tagged merge commit has the tree its
+#                                    pull request already tested (branch
+#                                    protection: require branches to be up
+#                                    to date), so the gates would only
+#                                    repeat that run
+#   workflow_dispatch                gates by hand on any branch:
+#                                    gh workflow run quality-gates --ref <branch>
+# Branch pushes start no run: work branches are checked through their pull
+# request. Since bundle v21 tools/release.sh pushes to main/develop only the
+# very commit whose pull request checks passed (GitHub accepts the direct
+# push only then), so one CI run per release; with a rule that wants pull
+# requests it merges them instead. Until bundle v16 this template also ran
+# the gates on every push to main/develop and on every tag.
+#
+# The tests use all threads of the runner (check.sh with CI=true runs
+# pytest-xdist with -n <threads>; public repositories get 4, private 2);
+# pytest-xdist must be in the dev dependencies of pyproject.toml.
+#
+# Every gate is its own step "gate: <name>" (tools/check.sh --only <name>),
+# so the GitHub page and the watcher of tools/release.sh show which gate
+# runs or failed; the work is the same as one tools/check.sh run, only the
+# messages are finer. With CI=true the privacy scan skips itself (no local
+# terms on GitHub) and the check cache always checks in full; FORCE_COLOR=1
+# keeps the colours in the GitHub log. The pip cache is keyed on
+# pyproject.toml.
 name: quality-gates
 
-# Branching model (see CONTRIBUTING.md):
-#   feature/*  -> rebased onto develop, pull request for the CI run,
-#                 then fast-forward of develop (no merge commits)
-#   develop    -> integration; fast-forward of main for a release
-#   main       -> releases only, every release is an annotated tag vX.Y.Z
-#
-#   pull_request into main/develop  gates on the merge result; required check
-#   push of a tag v*                 release-check only: the tagged commit is the
-#                                    head of a pull request that was tested
-# Python versions: the oldest supported (requires-python) and the newest.
-# Branch pushes start no run; a branch without a pull request:
-#   gh workflow run quality-gates --ref BRANCH
 on:
-  push:
-    tags: ["v*"]
   pull_request:
     branches: [main, develop]
+  push:
+    tags: ["v*"]
   workflow_dispatch:
+
+env:
+  PACKAGE: filetag                  # directory under src/ that holds __version__
 
 jobs:
   gates:
     if: github.ref_type != 'tag'
-    runs-on: ubuntu-24.04
+    name: gates (${{ matrix.python }})
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         python: ["3.12", "3.14"]
+    env:
+      CI: "true"
+      FORCE_COLOR: "1"
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
           cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - name: python tools and packages
-        run: pip install -r requirements-dev.txt
-      - name: quality gates (format, lint, types, security, tests)
-        run: tools/check.sh
+          cache-dependency-path: pyproject.toml
+      - name: install
+        run: |
+          command -v shellcheck || sudo apt-get install -y shellcheck
+          python -m pip install -e '.[dev]'
+      - name: "gate: privacy"
+        run: tools/check.sh --only privacy
+      - name: "gate: shell"
+        run: tools/check.sh --only shell
+      - name: "gate: format"
+        run: tools/check.sh --only format
+      - name: "gate: lint"
+        run: tools/check.sh --only lint
+      - name: "gate: types"
+        run: tools/check.sh --only types
+      - name: "gate: security"
+        run: tools/check.sh --only security
+      - name: "gate: tests"
+        run: tools/check.sh --only tests
 
   release-check:
-    # A tag must point to a commit on main and match the version of every package.
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-24.04
+    # A tag must point to a commit on main and match __version__.
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - name: tag is on main
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-      - name: tag matches the version of every package
+      - name: tag matches version
         run: |
-          for p in protocol core worker providers; do
-            v=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' packages/$p/src/filetag_$p/__init__.py)
-            test "v$v" = "$GITHUB_REF_NAME" || { echo "$p: tag $GITHUB_REF_NAME != v$v"; exit 1; }
-          done
+          v=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "src/$PACKAGE/__init__.py")
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != v$v"; exit 1; }

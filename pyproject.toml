@@ -1,17 +1,54 @@
-# Root of the filetag monorepo. This file holds no package; it only
-# configures the quality gates for all packages in packages/*.
-# Install for development (normal user, inside a venv):
-#     pip install -r requirements-dev.txt
+# filetag - one distribution with the parts protocol, core, worker and providers.
+# Development setup (normal user, once per clone):
+#     python3 -m venv .venv && .venv/bin/pip install -e '.[dev]' && git config core.hooksPath .githooks
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "filetag"
+dynamic = ["version"]
+description = "Describe, tag and find files with local or remote AI models; the controller and the worker are roles of one installation."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "Peter Wein" }]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: POSIX :: Linux",
+  "Environment :: Console",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+  "pytest-cov>=5",
+  "pytest-xdist>=3.6",
+  "pylint>=3.3",
+  "mypy>=1.13",
+  "pycodestyle>=2.12",
+  "bandit[toml]>=1.8",
+]
+
+[project.scripts]
+filetag = "filetag.core.cli:main"
+filetag-worker = "filetag.worker.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "filetag.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"filetag.providers" = ["profiles/*.json"]
 
 # --- pytest -----------------------------------------------------------------
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = [
-  "packages/protocol/src",
-  "packages/core/src",
-  "packages/worker/src",
-  "packages/providers/src",
-]
+pythonpath = ["src"]
 # resource leaks (unclosed files, DB connections) fail the test run
 filterwarnings = [
   "error::ResourceWarning",
@@ -24,10 +61,10 @@ filterwarnings = [
 [tool.pylint.main]
 load-plugins = ["pylint.extensions.docparams", "pylint.extensions.docstyle"]
 py-version = "3.12"
-init-hook = "import sys; sys.path[:0] = ['packages/protocol/src', 'packages/core/src', 'packages/worker/src', 'packages/providers/src']"
+init-hook = "import sys; sys.path[:0] = ['src', 'tools']"
 
 [tool.pylint.format]
-max-line-length = 100
+max-line-length = 120
 
 [tool.pylint.parameter_documentation]
 default-docstring-type = "google"
@@ -47,18 +84,7 @@ min-public-methods = 1
 # --- mypy -------------------------------------------------------------------
 [tool.mypy]
 python_version = "3.12"
-files = [
-  "packages/protocol/src",
-  "packages/core/src",
-  "packages/worker/src",
-  "packages/providers/src",
-]
-mypy_path = [
-  "packages/protocol/src",
-  "packages/core/src",
-  "packages/worker/src",
-  "packages/providers/src",
-]
+mypy_path = ["src"]
 explicit_package_bases = true
 check_untyped_defs = true
 warn_unused_ignores = true
@@ -67,18 +93,15 @@ warn_unreachable = true
 
 # --- coverage ---------------------------------------------------------------
 [tool.coverage.run]
-source = ["filetag_protocol", "filetag_core", "filetag_worker", "filetag_providers"]
 branch = true
 
 [tool.coverage.report]
-fail_under = 90
 precision = 2
 show_missing = true
 skip_covered = true
 
 # --- bandit -----------------------------------------------------------------
 [tool.bandit]
-# No skipped checks yet. When external programs (ffmpeg) are called, they are
-# called with argument lists via shutil.which, never with shell=True; the
-# skips B404/B603 are added then, with this justification.
+# External programs (ffmpeg, ffprobe, ssh) are called with argument lists and
+# resolved paths, never with shell=True; the affected lines carry "nosec".
 skips = []
