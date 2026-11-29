@@ -2,25 +2,34 @@
 """Refuse a push that contains terms which allow conclusions about the data.
 
 The terms are never part of the repository - a list of them would itself
-reveal what it protects. They come from two local sources:
+reveal what it protects. They come from two local files of the developer:
 
-* the deny list ``~/.local/share/filetag/privacy/denylist.txt``
-  (``$FILETAG_HOME/privacy/denylist.txt`` when that variable is set): one
-  term per line, ``#`` starts a comment. Put names of platforms, creators,
-  folders and hosts there that must never appear in the repository.
-
-Allowed phrases come from the allow list next to it (same format). They
-are blanked out before the search, so a listed term stays forbidden
-everywhere except inside an allowed phrase - e.g. the term ``level`` with
-the allowed phrase ``sea level``.
+* the deny list ``~/.config/filetag/privacy/denylist.txt``
+  (``$XDG_CONFIG_HOME/filetag/...`` when that variable is an absolute path):
+  one term per line, ``#`` starts a comment. Put names of platforms,
+  creators, folders and hosts there that must never appear in the repository.
+* the allow list ``allowlist.txt`` next to it (same format). Allowed phrases
+  are blanked out before the search, so a listed term stays forbidden
+  everywhere except inside an allowed phrase - e.g. the term ``level`` with
+  the allowed phrase ``sea level``. An e-mail address that stands alone on a
+  line of the allow list is also accepted as a git identity.
 
 Scanned are the contents of all tracked files (PDFs via ``pdftotext`` if
-installed), the tracked file paths and all commit messages. Matching
+installed), the tracked file paths, all commit messages and tag annotations,
+and the identities (author, committer, tagger) of the whole history: every
+e-mail address must be a no-reply address (``*@users.noreply.github.com``,
+``noreply@github.com``, ``noreply@anthropic.com``) or stand alone in the
+allow list, and no name or address may contain a listed term. Matching
 ignores case; a term must not be part of a longer word (``cat`` does not
-match ``concatenate``). Without any local term the scan is skipped, so the
-check is neutral in CI.
+match ``concatenate``).
 
-Exit codes: 0 clean or skipped, 1 terms found, 2 usage error.
+Without any local term the scan fails (exit 2): a gate must never pass
+because its input is missing. Only CI (``CI=true``), which has no local
+lists, skips it. Lists in the old place ``~/.local/share/filetag/privacy/``
+(``$FILETAG_HOME/privacy/``) are moved once to the new place; nothing is
+overwritten and every move is reported.
+
+Exit codes: 0 clean (or skipped in CI), 1 findings, 2 no terms or usage error.
 """
 from __future__ import annotations
 
@@ -29,8 +38,12 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 MIN_LENGTH = 3
+NOREPLY = re.compile(r"(^[^@\s]+@users\.noreply\.github\.com$)|(^noreply@github\.com$)|(^noreply@anthropic\.com$)",
+                     re.IGNORECASE)
+IDENTITY_FORMAT = "%an%x09%ae%x09%cn%x09%ce"
 
 
 class PrivacyScan:
@@ -42,6 +55,7 @@ class PrivacyScan:
         pattern: Compiled alternation of all terms, or None.
         allowed: Compiled alternation of the allowed phrases, or None.
         allowed_count: Number of allowed phrases.
+        allowed_addresses: E-mail addresses that stand alone in the allow list (lower case).
         findings: ``(location, term)`` pairs.
     """
 
@@ -51,7 +65,8 @@ class PrivacyScan:
         Args:
             repo: Repository root.
             terms: Terms to search for.
-            allowed: Phrases in which a term is permitted.
+            allowed: Phrases in which a term is permitted; a line that is one
+                e-mail address also permits that address as git identity.
         """
         self.repo = repo
         self.terms = sorted({t.strip().lower() for t in terms if len(t.strip()) >= MIN_LENGTH},
@@ -63,6 +78,7 @@ class PrivacyScan:
         self.allowed = re.compile("|".join(self._phrase(a) for a in phrases),
                                   re.IGNORECASE) if phrases else None
         self.allowed_count = len(phrases)
+        self.allowed_addresses = {a.lower() for a in phrases if re.fullmatch(r"[^@\s]+@[^@\s]+", a)}
         self.findings: list[tuple[str, str]] = []
 
     @staticmethod
@@ -84,32 +100,75 @@ class PrivacyScan:
         return start + re.escape(text) + end
 
     @staticmethod
-    def list_path(kind: str) -> str:
-        """Return the path of a local list.
+    def list_dir(environ: dict[str, str] | None = None) -> Path:
+        """Return the folder of the local lists.
 
         Args:
-            kind: ``deny`` or ``allow``.
+            environ: Environment; default ``os.environ``.
 
         Returns:
-            Path below ``$FILETAG_HOME`` or ``~/.local/share/filetag``.
+            ``$XDG_CONFIG_HOME/filetag/privacy`` or ``~/.config/filetag/privacy``.
         """
-        home = os.environ.get("FILETAG_HOME") or os.path.expanduser("~/.local/share/filetag")
-        return os.path.join(home, "privacy", f"{kind}list.txt")
+        env = os.environ if environ is None else environ
+        base = env.get("XDG_CONFIG_HOME", "")
+        root = Path(base) if base and os.path.isabs(base) else Path.home() / ".config"
+        return root / "filetag" / "privacy"
 
     @staticmethod
-    def read_list(kind: str) -> list[str]:
+    def old_list_dir(environ: dict[str, str] | None = None) -> Path:
+        """Return the folder of the lists before the XDG layout.
+
+        Args:
+            environ: Environment; default ``os.environ``.
+
+        Returns:
+            ``$FILETAG_HOME/privacy`` or ``~/.local/share/filetag/privacy``.
+        """
+        env = os.environ if environ is None else environ
+        home = env.get("FILETAG_HOME") or str(Path.home() / ".local" / "share" / "filetag")
+        return Path(home) / "privacy"
+
+    @staticmethod
+    def move_old_lists(old: Path, new: Path) -> list[str]:
+        """Move lists of the old layout into the new folder, never overwriting.
+
+        Args:
+            old: Folder of the old layout.
+            new: Folder of the new layout.
+
+        Returns:
+            One line per move or per file left in place.
+        """
+        report = []
+        for name in ("denylist.txt", "allowlist.txt"):
+            source, target = old / name, new / name
+            if not source.is_file():
+                continue
+            if target.exists():
+                report.append(f"kept {source}: {target} exists already")
+                continue
+            new.mkdir(mode=0o700, parents=True, exist_ok=True)
+            shutil.move(str(source), str(target))
+            target.chmod(0o600)
+            report.append(f"moved {source} -> {target}")
+        if old.is_dir() and not any(old.iterdir()):
+            old.rmdir()
+            report.append(f"removed empty folder {old}")
+        return report
+
+    @staticmethod
+    def read_list(path: Path) -> list[str]:
         """Read a local list.
 
         Args:
-            kind: ``deny`` or ``allow``.
+            path: File of the list.
 
         Returns:
             Entries without comments and empty lines; empty if the file is missing.
         """
         try:
-            with open(PrivacyScan.list_path(kind), encoding="utf-8") as handle:
-                return [entry for entry in (line.split("#", 1)[0].strip() for line in handle)
-                        if entry]
+            with open(path, encoding="utf-8") as handle:
+                return [entry for entry in (line.split("#", 1)[0].strip() for line in handle) if entry]
         except FileNotFoundError:
             return []
 
@@ -164,15 +223,46 @@ class PrivacyScan:
             for match in self.pattern.finditer(line):
                 self.findings.append((f"{location}:{number}", match.group(1)))
 
-    def run(self) -> int:
-        """Scan files, paths and commit messages.
+    def identities(self) -> set[tuple[str, str, str]]:
+        """Collect every identity of the history.
 
         Returns:
-            0 if clean or skipped, 1 if terms were found.
+            ``(role, name, address)`` of authors, committers and taggers.
+        """
+        found: set[tuple[str, str, str]] = set()
+        for line in self._git("log", "--all", f"--format={IDENTITY_FORMAT}").splitlines():
+            parts = line.split("\t")
+            if len(parts) == 4:
+                found.add(("author", parts[0], parts[1]))
+                found.add(("committer", parts[2], parts[3]))
+        tags = self._git("for-each-ref", "refs/tags", "--format=%(taggername)%09%(taggeremail)")
+        for line in tags.splitlines():
+            name, _, address = line.partition("\t")
+            if address:
+                found.add(("tagger", name, address.strip("<>")))
+        return found
+
+    def check_identities(self) -> None:
+        """Record identities with a non no-reply address or a listed term."""
+        for role, name, address in sorted(self.identities()):
+            if not NOREPLY.match(address) and address.lower() not in self.allowed_addresses:
+                self.findings.append((f"identity {role} {name}", address))
+            self._search(f"identity {role}", f"{name} {address}")
+
+    def run(self) -> int:
+        """Scan files, paths, messages and identities.
+
+        Returns:
+            0 clean, 1 findings, 2 no local terms.
         """
         if self.pattern is None:
-            print(f"privacy scan skipped: no local terms ({self.list_path('deny')})")
-            return 0
+            if os.environ.get("CI") == "true":
+                print("privacy scan skipped in CI: no local terms")
+                return 0
+            print(f"privacy scan failed: no local terms in {self.list_dir() / 'denylist.txt'}", file=sys.stderr)
+            print("copy the samples: cp --update=none examples/privacy/*.sample.txt (see CONTRIBUTING.md)",
+                  file=sys.stderr)
+            return 2
         for path in self._git("ls-files", "-z").split("\0"):
             if not path:
                 continue
@@ -180,8 +270,10 @@ class PrivacyScan:
             text = self._text_of(path)
             if text is not None:
                 self._search(path, text)
-        log = self._git("log", "--all", "--format=commit %h%n%B")
-        self._search("commit messages", log)
+        self._search("commit messages", self._git("log", "--all", "--format=commit %h%n%B"))
+        tags = self._git("for-each-ref", "refs/tags", "--format=%(refname:short)%0a%(contents)")
+        self._search("tag annotations", tags)
+        self.check_identities()
         for location, term in self.findings:
             print(f"{location}: {term}")
         print(f"privacy scan: {len(self.terms)} term(s), {self.allowed_count} allowed phrase(s), "
@@ -196,7 +288,12 @@ def main() -> int:
         Exit code.
     """
     repo = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    return PrivacyScan(repo, PrivacyScan.read_list("deny"), PrivacyScan.read_list("allow")).run()
+    folder = PrivacyScan.list_dir()
+    for line in PrivacyScan.move_old_lists(PrivacyScan.old_list_dir(), folder):
+        print(line)
+    deny = PrivacyScan.read_list(folder / "denylist.txt")
+    allow = PrivacyScan.read_list(folder / "allowlist.txt")
+    return PrivacyScan(repo, deny, allow).run()
 
 
 if __name__ == "__main__":

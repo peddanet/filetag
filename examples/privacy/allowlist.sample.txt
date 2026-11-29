@@ -1,0 +1,6 @@
+# Allow list of the privacy gate - sample with invented phrases.
+# Copy to ~/.config/filetag/privacy/allowlist.txt (mode 600).
+# A listed term is permitted inside these phrases; a line that is only an
+# e-mail address also permits that address as git author, committer or tagger.
+lorem ipsum-archive format
+user@example.invalid

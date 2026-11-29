@@ -1,7 +1,65 @@
 # Changelog
 
 All notable changes are documented here. Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/);
-versions: [Semantic Versioning](https://semver.org/). One version covers all packages.
+versions: [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.2.0] - 2026-11-29
+
+### Added
+
+- `filetag scan <folder>`: registers every regular file below a folder in
+  the database `$FILETAG_HOME/filetag.db` with its provenance (path,
+  device, inode, size, modification time) and a content fingerprint
+  (SHA-256 over size, first and last 16 MiB). Files are only read.
+  Filters `--ext` and `--exclude-ext`; symbolic links are not followed;
+  folders named `geloescht` are not entered.
+- Repeated scans read only new or changed files (same device, inode, size
+  and modification time: no hashing). Paths that disappeared are flagged
+  `missing_since`, never deleted; the check runs only after a complete
+  scan without unreadable folders.
+- Coarse file kind (`video`, `image`, `audio`, `document`, `other`) and
+  MIME type from the extension, identical on Python 3.12 to 3.14.
+- `filetag status`: files per kind, present and missing paths, last run.
+- Database schema version 1: `runs`, `files`, `locations`, `tags` and the
+  full-text index `fts` (SQLite FTS5).
+- `filetag analyze`: describes video files from their images, on this machine
+  or on a worker reached through SSH (`--host`). The model is selectable
+  (`--model`); every n-th frame can use thinking (`--think-every`). Frames,
+  transfer copy and temporary files stay in a private RAM folder and are
+  removed after the job; a job carries no file name.
+- Title, description, search tags and confirmed watermarks from the frame
+  descriptions; a flagged frame stops the file without storing anything.
+- `filetag models`, `filetag show`, `filetag search`;
+  `filetag-worker models` and `filetag-worker job`.
+- Database schema version 2: `analyses` and `captions`.
+
+### Changed
+
+- One distribution `filetag` instead of the four packages `filetag-protocol`,
+  `filetag-core`, `filetag-worker` and `filetag-providers`: the parts are now
+  the sub-packages `filetag.protocol`, `filetag.core`, `filetag.worker` and
+  `filetag.providers` with one version in `src/filetag/__init__.py`. Every
+  host installs the same package; the commands `filetag` and `filetag-worker`
+  are unchanged. Development setup: `pip install -e '.[dev]'`.
+- Development follows dev-conventions bundle v23: `tools/release.sh`
+  (GitHub variant), `tools/same-code.sh`, `tools/review.sh`,
+  `tools/output.sh`, `tools/answers.sh`, `tools/pytest_progress.py` and
+  `tools/bundle_tests.py` byte for byte from the bundle (`tools/bundle.sha256`);
+  `tools/check.sh` from the bundle template with the new gate `shell`, line
+  length 120, a gate cache per tree and parallel tests; CI with one step per
+  gate; `install.sh` installs a pushed release tag into
+  `~/.local/share/filetag/venv/`.
+- The privacy gate fails without local terms (only CI skips it), also scans
+  tag annotations and checks every author, committer and tagger: an address
+  must be a no-reply address or stand alone in the allow list. The lists
+  moved to `~/.config/filetag/privacy/`; lists in the old place are moved on
+  the first run. Samples in `examples/privacy/`.
+- XDG folders: the database moves to `~/.local/state/filetag/filetag.db`,
+  the private prompts to `~/.config/filetag/prompts/`. The first start of
+  `filetag` moves both from `~/.local/share/filetag/`, never overwrites and
+  reports every move. `FILETAG_HOME` still puts everything into one folder.
 
 ## [0.1.0] - 2026-11-17
 
