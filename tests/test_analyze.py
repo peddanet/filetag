@@ -637,6 +637,72 @@ print(json.dumps({"protocol": 1, "job_id": job["job_id"], "status": "error", "er
     assert lines[0].startswith("skipped") and "nope" in lines[1]
 
 
+def test_run_stops_after_the_same_error_three_times(tmp_path: Path) -> None:
+    """Three files in a row with the same error end the run as aborted; others are not sent.
+
+    Args:
+        tmp_path: Temporary folder.
+    """
+    videos = []
+    for index in range(5):
+        video = tmp_path / f"v{index}.mkv"
+        video.write_bytes(bytes([index]) * 8)
+        videos.append(str(video))
+    calls = tmp_path / "calls"
+    worker = fake_worker(tmp_path, f"""
+job = json.loads(sys.stdin.buffer.readline())
+with open({str(calls)!r}, "a", encoding="utf-8") as log:
+    log.write("job\\n")
+error = "other" if job["size"] == 8 and open({str(calls)!r}).read().count("job") == 1 else "down"
+print(json.dumps({{"protocol": 1, "job_id": job["job_id"], "status": "error", "error": error}}))
+""")
+    lines: list[str] = []
+    with Database(":memory:") as db:
+        run = AnalysisRun(db, WorkerTransport(worker=worker), AnalysisRequest("m"),
+                          lambda event: None, lines.append, clock=lambda: "now")
+        assert run.run(videos) == 1
+        assert db.status()["last_run"][2] == "aborted"
+    assert calls.read_text(encoding="utf-8").count("job") == 4
+    assert lines[-1].startswith("stopped: 3 files in a row failed with the same error (down)")
+    assert "gives no model list" in lines[-1]
+
+
+@pytest.mark.parametrize("listed, stops", [("m", False), ("other", True)])
+def test_run_goes_on_when_only_the_files_are_faulty(tmp_path: Path, listed: str,
+                                                    stops: bool) -> None:
+    """Same errors with a usable worker continue; a missing model stops the run.
+
+    Args:
+        tmp_path: Temporary folder.
+        listed: Model the fake worker reports.
+        stops: Whether the run is expected to stop.
+    """
+    videos = []
+    for index in range(4):
+        video = tmp_path / f"v{index}.mkv"
+        video.write_bytes(bytes([index]) * 8)
+        videos.append(str(video))
+    worker = fake_worker(tmp_path, f"""
+if sys.argv[1] == "models":
+    print(json.dumps([{{"name": {listed!r}, "size": 1, "id": "x", "capabilities": []}}]))
+    raise SystemExit
+job = json.loads(sys.stdin.buffer.readline())
+print(json.dumps({{"protocol": 1, "job_id": job["job_id"], "status": "error",
+                  "error": "the video duration cannot be read"}}))
+""")
+    lines: list[str] = []
+    with Database(":memory:") as db:
+        run = AnalysisRun(db, WorkerTransport(worker=worker), AnalysisRequest("m"),
+                          lambda event: None, lines.append, clock=lambda: "now")
+        assert run.run(videos) == 1
+        assert db.status()["last_run"][2] == ("aborted" if stops else "done")
+    failed = [line for line in lines if line.startswith("failed:")]
+    if stops:
+        assert len(failed) == 3 and "model m is not installed" in lines[-1]
+    else:
+        assert len(failed) == 4 and any(line.startswith("note: 3 files") for line in lines)
+
+
 def test_database_migrates_schema_one(tmp_path: Path) -> None:
     """A database of version 1 keeps its data and gains the new tables.
 

@@ -20,6 +20,11 @@ from filetag.core.transport import Progress, WorkerTransport
 from filetag.protocol import Job
 
 BLOCK = 1024 * 1024
+# When this many files in a row fail with the same error, the run asks the
+# worker for its models: if the worker or Ollama is not reachable or the model
+# is missing, every further file would fail the same way and the run stops;
+# otherwise the files themselves are faulty and the run goes on.
+SAME_ERROR_LIMIT = 3
 PROMPT_FILES = {"caption_prompt": "caption.txt", "summary_prompt": "summary.txt"}
 
 
@@ -106,6 +111,7 @@ class AnalysisRun:
         fingerprinter: Content id.
         classifier: File kinds.
         switched: True when the run ended to switch to a new release.
+        last_error: Error of the last failed file, None after a success.
     """
 
     def __init__(self, db: Database, transport: WorkerTransport, request: AnalysisRequest,
@@ -130,6 +136,7 @@ class AnalysisRun:
         self.fingerprinter = Fingerprinter()
         self.classifier = KindClassifier()
         self.switched = False
+        self.last_error: str | None = None
 
     def videos(self, paths: Iterable[str]) -> list[str]:
         """Expand files and folders to the video files among them.
@@ -184,6 +191,7 @@ class AnalysisRun:
         Returns:
             True when the file needs no further attention.
         """
+        self.last_error = None
         if self.classifier.classify(path)[0] != "video":
             self.report(f"skipped, not a video: {path}")
             return True
@@ -197,11 +205,26 @@ class AnalysisRun:
         result = self.transport.run_job(job, path, self.progress)
         if result.status != "ok":
             self.report(f"failed: {path}: {result.error}")
+            self.last_error = result.error or result.status
             return False
         self.db.add_analysis(file_id, run_id, result, self.clock())
         self.db.commit()
         self.report(f"done: {path}: {result.title or '(no title)'}")
         return True
+
+    def backend_problem(self) -> str | None:
+        """Check that the worker answers and has the requested model.
+
+        Returns:
+            What is wrong, or None when the worker and the model are usable.
+        """
+        try:
+            names = {str(item.get("name", "")) for item in self.transport.models()}
+        except RuntimeError as exc:
+            return f"the worker gives no model list ({exc})"
+        if self.request.model not in names:
+            return f"the model {self.request.model} is not installed on the worker"
+        return None
 
     def run(self, paths: Iterable[str], checkpoint: Callable[[], bool] | None = None) -> int:
         """Analyse all given files.
@@ -216,16 +239,32 @@ class AnalysisRun:
                 schema 2; a separate state would need a schema change.)
 
         Returns:
-            0 when every file handled so far is done, otherwise 1.
+            0 when every file handled so far is done, otherwise 1. When
+            ``SAME_ERROR_LIMIT`` files in a row fail with the same error and
+            the worker or the model is not usable, the run stops as
+            ``aborted``.
         """
         videos = self.videos(paths)
         run_id = self.db.start_run("analyze", socket.gethostname(), None, self.clock())
         self.db.describe_run(run_id, f"worker:{self.transport.host}", self.request.model)
         failed = 0
         status = "aborted"
+        same: list[str] = []
         try:
             for index, path in enumerate(videos):
                 failed += int(not self._one(path, run_id))
+                same = [] if self.last_error is None else [
+                    e for e in same if e == self.last_error] + [self.last_error]
+                if len(same) >= SAME_ERROR_LIMIT:
+                    problem = self.backend_problem()
+                    if problem is not None:
+                        self.report(f"stopped: {SAME_ERROR_LIMIT} files in a row failed with the "
+                                    f"same error ({same[-1]}) and {problem}; fix it, then run "
+                                    "the same command again")
+                        return 1
+                    self.report(f"note: {SAME_ERROR_LIMIT} files in a row failed with the same "
+                                "error, but the worker and the model are usable - continuing")
+                    same = []
                 if checkpoint is not None and index + 1 < len(videos) and checkpoint():
                     self.switched = True
                     break
