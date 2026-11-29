@@ -6,4 +6,4 @@ One distribution with the parts ``protocol`` (job and result format),
 model backends). The role of a host - controller, worker or both - is set by
 its configuration, not by what is installed.
 """
-__version__ = "0.3.0"
+__version__ = "0.3.1"

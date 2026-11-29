@@ -456,6 +456,25 @@ def test_script_stops_on_a_foreign_base(project: dict[str, Path]) -> None:
     assert archive.exists() and "release.sh" not in project["log"].read_text()
 
 
+def test_script_skips_an_archive_applied_before(project: dict[str, Path]) -> None:
+    """An archive whose result tree is on origin/develop is moved, not applied again.
+
+    Args:
+        project: Fixture.
+    """
+    archive = make_archive(project, "minor", base_tree="0" * 40)
+    git(project["tmp"] / "work", "push", "-q", "origin", "feature/demo:develop")
+    res = script(project["home"], "--repo", str(project["repo"]), "--downloads",
+                 str(archive.parent))
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "already applied: feature/demo" in res.stdout
+    assert "applied before: feature/demo" in res.stdout and "no patch applied" in res.stdout
+    assert "release.sh" not in project["log"].read_text()  # step 1 only installed
+    releases = project["home"] / ".local" / "share" / "filetag" / "releases"
+    assert (releases / archive.name).exists() and not archive.exists()
+    assert git(project["repo"], "branch", "--list", "feature/demo") == ""
+
+
 def test_script_resume_and_abandon(project: dict[str, Path], tmp_path: Path) -> None:
     """--resume and --abandon are passed to tools/release.sh of the clone.
 
