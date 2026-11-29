@@ -18,6 +18,13 @@ versions: [Semantic Versioning](https://semver.org/).
   release; `filetag analyze` checks after every stored file and continues as
   the new release (same process id, same arguments, analysed files skipped).
 - `python -m filetag` runs the controller command line.
+- `filetag.split`: logic for splitting a recording along a timetable, ported
+  from the prototype `aicd_split` v12 - timetable and stream clock, talk
+  boundaries from loudness values (all thresholds as settings), hand-set
+  boundaries (`fixes.csv`), pieces that cover the whole stream. Short
+  remainders are attached to a neighbouring piece instead of being dropped;
+  a single pre-talk part is named `_0-<Label>`. Not yet reachable from the
+  command line.
 
 ## [0.2.0] - 2026-11-29
 
