@@ -13,17 +13,20 @@ provenance in the database; `filetag status` summarises it.
 
 ## Architecture
 
+One distribution `filetag` with four parts. Every host installs all of
+it; its configuration decides whether it acts as controller, worker or both.
+
 ~~~text
-packages/
-  protocol/   filetag-protocol   job and result format (JSON), versioned
-  core/       filetag-core       controller: scan, queue, database, language
-                                 rules, flat view, backend selection  (CLI: filetag)
-  worker/     filetag-worker     media analysis: frames, shots, speech,
-                                 embeddings; calls a model backend    (CLI: filetag-worker)
-  providers/  filetag-providers  model backends (local servers, cloud APIs),
-                                 profiles with policy facts, setup assistant
-deploy/                          configuration for a GPU host (inference server,
-                                 RAM work area, service unit)
+src/filetag/
+  protocol/   job and result format (JSON), versioned
+  core/       controller: scan, queue, database, language rules, flat view,
+              backend selection                                  (CLI: filetag)
+  worker/     media analysis: frames, shots, speech, embeddings;
+              calls a model backend                              (CLI: filetag-worker)
+  providers/  model backends (local servers, cloud APIs), profiles with
+              policy facts, setup assistant
+deploy/       configuration for a GPU host (inference server, RAM work area,
+              service unit)
 ~~~
 
 | Mode | controller | worker | model |
@@ -46,51 +49,24 @@ More: `docs/developer.md`.
 
 ## Folders
 
-Everything of an installation lives in two places of the user's home
-directory, following the XDG convention for user data and executables:
-
-~~~text
-~/.local/share/filetag/        one folder for all data of the tool
-  venv/                        installed release
-  config.toml                  settings (planned)
-  filetag.db                   database (filetag scan, filetag status)
-  logs/                        run logs (planned)
-  privacy/denylist.txt         terms that must never enter the repository
-  privacy/allowlist.txt        phrases in which a listed term is permitted
-~/.local/bin/filetag           link to venv/bin/filetag
-~/.local/bin/filetag-worker    link to venv/bin/filetag-worker
-~/Projects/filetag/            source checkout for development (own .venv)
-~~~
-
-`$FILETAG_HOME` replaces `~/.local/share/filetag` when set.
+XDG layout: settings and private prompts in `~/.config/filetag/`, the
+database in `~/.local/state/filetag/`, the installed release in
+`~/.local/share/filetag/venv/`, the commands in `~/.local/bin/`. Details
+and the one-time move from older versions: `docs/user-guide.md`, chapter
+"Folders".
 
 ## Installation
 
-Only from release tags, into a venv of the normal user. All needed
-packages are given in **one** pip call, so their mutual dependencies are
-resolved from the same tag and never looked up on PyPI:
+Only pushed release tags, into a venv of the normal user, from a clone:
 
 ~~~bash
-TAG=v0.1.0
-URL="git+https://github.com/peddanet/filetag@$TAG"
-python3 -m venv ~/.local/share/filetag/venv
-~/.local/share/filetag/venv/bin/pip install \
-  "filetag-protocol @ $URL#subdirectory=packages/protocol" \
-  "filetag-providers @ $URL#subdirectory=packages/providers" \
-  "filetag-core @ $URL#subdirectory=packages/core" \
-  "filetag-worker @ $URL#subdirectory=packages/worker"
+cd ~/Projects/filetag && git fetch --tags && ./install.sh vX.Y.Z && ~/.local/bin/filetag --version
 ~~~
 
-Links into `~/.local/bin` (on the `PATH` of a login shell):
-
-~~~bash
-mkdir -p ~/.local/bin
-ln -sfn ~/.local/share/filetag/venv/bin/filetag ~/.local/bin/filetag
-ln -sfn ~/.local/share/filetag/venv/bin/filetag-worker ~/.local/bin/filetag-worker
-~~~
-
-A GPU host that only runs the worker can leave out `filetag-core` and the
-first link.
+`install.sh` creates `~/.local/share/filetag/venv/`, installs the tag there
+and links `~/.local/bin/filetag` and `~/.local/bin/filetag-worker`
+(`~/.local/bin` is on the `PATH` of a login shell). Controller and worker
+are the same package.
 
 ## Documentation
 

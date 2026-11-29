@@ -1,9 +1,11 @@
 # Changelog
 
 All notable changes are documented here. Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/);
-versions: [Semantic Versioning](https://semver.org/). One version covers all packages.
+versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-11-29
 
 ### Added
 
@@ -32,6 +34,32 @@ versions: [Semantic Versioning](https://semver.org/). One version covers all pac
 - `filetag models`, `filetag show`, `filetag search`;
   `filetag-worker models` and `filetag-worker job`.
 - Database schema version 2: `analyses` and `captions`.
+
+### Changed
+
+- One distribution `filetag` instead of the four packages `filetag-protocol`,
+  `filetag-core`, `filetag-worker` and `filetag-providers`: the parts are now
+  the sub-packages `filetag.protocol`, `filetag.core`, `filetag.worker` and
+  `filetag.providers` with one version in `src/filetag/__init__.py`. Every
+  host installs the same package; the commands `filetag` and `filetag-worker`
+  are unchanged. Development setup: `pip install -e '.[dev]'`.
+- Development follows dev-conventions bundle v23: `tools/release.sh`
+  (GitHub variant), `tools/same-code.sh`, `tools/review.sh`,
+  `tools/output.sh`, `tools/answers.sh`, `tools/pytest_progress.py` and
+  `tools/bundle_tests.py` byte for byte from the bundle (`tools/bundle.sha256`);
+  `tools/check.sh` from the bundle template with the new gate `shell`, line
+  length 120, a gate cache per tree and parallel tests; CI with one step per
+  gate; `install.sh` installs a pushed release tag into
+  `~/.local/share/filetag/venv/`.
+- The privacy gate fails without local terms (only CI skips it), also scans
+  tag annotations and checks every author, committer and tagger: an address
+  must be a no-reply address or stand alone in the allow list. The lists
+  moved to `~/.config/filetag/privacy/`; lists in the old place are moved on
+  the first run. Samples in `examples/privacy/`.
+- XDG folders: the database moves to `~/.local/state/filetag/filetag.db`,
+  the private prompts to `~/.config/filetag/prompts/`. The first start of
+  `filetag` moves both from `~/.local/share/filetag/`, never overwrites and
+  reports every move. `FILETAG_HOME` still puts everything into one folder.
 
 ## [0.1.0] - 2026-11-17
 

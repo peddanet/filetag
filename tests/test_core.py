@@ -1,10 +1,12 @@
 """Tests of the language rules, the flat-view names and the controller CLI."""
+from pathlib import Path
+
 import pytest
 
-from filetag_core import __version__
-from filetag_core.cli import Cli, main
-from filetag_core.flatname import FlatNamer
-from filetag_core.language import LanguageTagger
+from filetag.core import __version__
+from filetag.core.cli import Cli, main
+from filetag.core.flatname import FlatNamer
+from filetag.core.language import LanguageTagger
 
 
 @pytest.mark.parametrize("code, tag", [(None, ""), ("", ""), ("en", ""), ("EN", ""),
@@ -78,3 +80,21 @@ def test_cli_error_and_main(capsys: pytest.CaptureFixture[str],
     with pytest.raises(SystemExit):
         Cli().run(["--version"])
     assert __version__ in capsys.readouterr().out
+
+
+def test_main_moves_the_old_layout_and_reports(isolated_home: Path, capsys: pytest.CaptureFixture[str],
+                                               monkeypatch: pytest.MonkeyPatch) -> None:
+    """The console entry moves files of the old layout once and says so on stderr.
+
+    Args:
+        isolated_home: Temporary home directory of the test (tests/conftest.py).
+        capsys: pytest fixture capturing output.
+        monkeypatch: pytest fixture replacing sys.argv.
+    """
+    old = isolated_home / ".local" / "share" / "filetag"
+    old.mkdir(parents=True)
+    (old / "filetag.db").write_text("db", encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["filetag", "name", "x", "--id", "abcd"])
+    assert main() == 0
+    assert "filetag: moved" in capsys.readouterr().err
+    assert (isolated_home / ".local" / "state" / "filetag" / "filetag.db").is_file()

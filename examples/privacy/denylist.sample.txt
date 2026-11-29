@@ -1,0 +1,7 @@
+# Deny list of the privacy gate (tools/privacy_scan.py) - sample with invented terms.
+# Copy to ~/.config/filetag/privacy/denylist.txt (mode 600) and replace the terms:
+# names of platforms, creators, folders and hosts that must never enter the repository.
+# One term per line, at least 3 characters; "#" starts a comment; case is ignored.
+loremhost
+ipsum-archive
+dolorsit

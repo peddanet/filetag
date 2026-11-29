@@ -15,19 +15,19 @@ from typing import Any
 
 import pytest
 
-from filetag_core.analyze import AnalysisRequest, AnalysisRun, full_hash, load_prompts
-from filetag_core.cli import Cli
-from filetag_core.database import SCHEMA, Database
-from filetag_core.home import Home
-from filetag_core.transport import WorkerTransport
-from filetag_protocol import Caption, Job, ProtocolError, Result
-from filetag_worker.analysis import Analyzer, Settings, confirmed_marks, parse_caption
-from filetag_worker.cli import WorkerCli, stop_job
-from filetag_worker.errors import FlaggedContent, WorkerError
-from filetag_worker.jobrunner import JobRunner
-from filetag_worker.media import MediaTools, run_program
-from filetag_worker.ollama import OllamaClient
-from filetag_worker.workspace import Workspace
+from filetag.core.analyze import AnalysisRequest, AnalysisRun, full_hash, load_prompts
+from filetag.core.cli import Cli
+from filetag.core.database import SCHEMA, Database
+from filetag.core.home import Home
+from filetag.core.transport import WorkerTransport
+from filetag.protocol import Caption, Job, ProtocolError, Result
+from filetag.worker.analysis import Analyzer, Settings, confirmed_marks, parse_caption
+from filetag.worker.cli import WorkerCli, stop_job
+from filetag.worker.errors import FlaggedContent, WorkerError
+from filetag.worker.jobrunner import JobRunner
+from filetag.worker.media import MediaTools, run_program
+from filetag.worker.ollama import OllamaClient
+from filetag.worker.workspace import Workspace
 
 ANSWER = "DESCRIPTION: A person walks.\nWATERMARKS: site.example; NONE"
 FINAL = json.dumps({"title": "A walk", "story": "Someone walks.", "tags": ["Walk", " "]})

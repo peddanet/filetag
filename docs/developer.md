@@ -1,19 +1,20 @@
 # Developer guide
 
-## Packages and dependencies
+## Parts and dependencies
 
 ~~~mermaid
 flowchart LR
-  core["filetag-core<br/>controller, CLI filetag"] --> protocol["filetag-protocol<br/>Job, Result"]
-  worker["filetag-worker<br/>analysis, CLI filetag-worker"] --> protocol
-  worker --> providers["filetag-providers<br/>profiles, adapters"]
+  core["filetag.core<br/>controller, CLI filetag"] --> protocol["filetag.protocol<br/>Job, Result"]
+  worker["filetag.worker<br/>analysis, CLI filetag-worker"] --> protocol
+  worker --> providers["filetag.providers<br/>profiles, adapters"]
   worker -. HTTP .-> server[("inference server<br/>Ollama / vLLM / cloud")]
   core -. SSH or localhost .-> worker
 ~~~
 
-`filetag-core` never imports the worker: the two meet only through the
-protocol (JSON). That keeps the controller free of heavy dependencies and
-lets the worker run on another machine.
+The four parts are sub-packages of one distribution `filetag` with one
+version. `filetag.core` never imports `filetag.worker`: the two meet only
+through the protocol (JSON), so the worker can run on another machine.
+Heavy dependencies of a part are optional extras of the distribution.
 
 ## Classes (UML)
 
@@ -338,6 +339,6 @@ condensed in blocks of 30 captions before title and story are generated.
 
 Branching model, quality gates and coding rules: `CONTRIBUTING.md`.
 
-Adding a provider: add `packages/providers/src/filetag_providers/profiles/<id>.json`
+Adding a provider: add `src/filetag/providers/profiles/<id>.json`
 with the policy facts and the date they were read; `filetag-worker providers`
 reports profiles whose facts are older than 90 days.
