@@ -31,7 +31,8 @@
 #
 # From templates/check.sh of dev-conventions bundle v23; adapted for filetag:
 # the gates format and lint also cover tools/privacy_scan.py (the project's
-# own tool); the bundle files in tools/ are checked by the bundle itself.
+# own tool), the gate shell also the scripts shipped in src/filetag/data/;
+# the bundle files in tools/ are checked by the bundle itself.
 # Needs tools/output.sh (from the bundle) next to this script.
 # Runs as a normal user; it only reads the working copy.
 set -euo pipefail
@@ -87,7 +88,7 @@ fi
 # --- the gates: each prints its own output; its last line is the fact -------------
 shell_scripts() {
     local files=()
-    mapfile -t files < <(git ls-files 'install.sh' 'tools/*.sh' '.githooks/*')
+    mapfile -t files < <(git ls-files 'install.sh' 'tools/*.sh' '.githooks/*' 'src/filetag/data/*.sh')
     ((${#files[@]})) || { echo "no shell scripts found"; return 1; }
     shellcheck "${files[@]}"
     echo "${#files[@]} scripts, no finding"

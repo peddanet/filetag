@@ -105,6 +105,7 @@ class AnalysisRun:
         clock: Time stamp source.
         fingerprinter: Content id.
         classifier: File kinds.
+        switched: True when the run ended to switch to a new release.
     """
 
     def __init__(self, db: Database, transport: WorkerTransport, request: AnalysisRequest,
@@ -128,6 +129,7 @@ class AnalysisRun:
         self.clock = clock
         self.fingerprinter = Fingerprinter()
         self.classifier = KindClassifier()
+        self.switched = False
 
     def videos(self, paths: Iterable[str]) -> list[str]:
         """Expand files and folders to the video files among them.
@@ -201,14 +203,20 @@ class AnalysisRun:
         self.report(f"done: {path}: {result.title or '(no title)'}")
         return True
 
-    def run(self, paths: Iterable[str]) -> int:
+    def run(self, paths: Iterable[str], checkpoint: Callable[[], bool] | None = None) -> int:
         """Analyse all given files.
 
         Args:
             paths: Files or folders.
+            checkpoint: Asked after every stored file (a safe point); when it
+                answers True the run ends here as ``done`` for the files it
+                handled and :attr:`switched` is set, so the caller can start
+                the new release, which records a new run and skips the files
+                analysed so far. (The database keeps the three run states of
+                schema 2; a separate state would need a schema change.)
 
         Returns:
-            0 when every file is done, otherwise 1.
+            0 when every file handled so far is done, otherwise 1.
         """
         videos = self.videos(paths)
         run_id = self.db.start_run("analyze", socket.gethostname(), None, self.clock())
@@ -216,8 +224,11 @@ class AnalysisRun:
         failed = 0
         status = "aborted"
         try:
-            for path in videos:
+            for index, path in enumerate(videos):
                 failed += int(not self._one(path, run_id))
+                if checkpoint is not None and index + 1 < len(videos) and checkpoint():
+                    self.switched = True
+                    break
             status = "done"
         finally:
             self.db.finish_run(run_id, status, self.clock())

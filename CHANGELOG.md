@@ -5,6 +5,20 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `filetag update`: installs a newer release (with `install.sh` of the clone
+  or with pip), applies and releases delivered patch archives
+  (`filetag-feature-<name>.tar.gz`, `filetag-hotfix-<name>.tar.gz`) from
+  `~/Downloads`, continues or gives up a stopped release (`--resume`,
+  `--abandon`) and updates worker hosts over SSH (`--host`). Port of the
+  bundle's `reference/mediatools-apply-release.sh`; older browser copies of an
+  archive are moved, never deleted.
+- Live update: `filetag reload` asks running jobs to switch to the installed
+  release; `filetag analyze` checks after every stored file and continues as
+  the new release (same process id, same arguments, analysed files skipped).
+- `python -m filetag` runs the controller command line.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added

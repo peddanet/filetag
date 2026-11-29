@@ -171,3 +171,49 @@ instruction says, a frame answered with `FLAGGED` stops the file: nothing is
 stored and the file needs a review by a person.
 
 If a file fails, the run continues with the next file and ends with exit code 1.
+
+## Use case: update filetag
+
+1. Run `filetag update` (normal user). It compares the installed release
+   with the newest release tag on GitHub and installs a newer one - with
+   `install.sh` of the clone `~/Projects/filetag` if there is one, else
+   with pip into the running venv.
+2. Patch archives `filetag-feature-<name>.tar.gz` or
+   `filetag-hotfix-<name>.tar.gz` in `~/Downloads` are shown next; for each
+   one filetag asks once, checks that the clone has the expected base,
+   applies the patches and releases them with `tools/release.sh`. Used
+   archives move to `~/.local/share/filetag/releases/`; older browser copies
+   (`... (1).tar.gz`) move to its subfolder `stale/` - nothing is deleted.
+3. `filetag update --host kirechner` also brings the worker host up to the
+   newest release (over SSH, with `filetag update --release-only` there).
+
+| Option | Meaning |
+|---|---|
+| `--list` | only show installed and newest release and the waiting archives |
+| `-y`, `--yes` | no questions |
+| `--release-only` | only step 1 (a worker host without clone or archives) |
+| `--host HOST` | also update that worker host (repeatable) |
+| `--resume`, `--abandon` | continue or give up a release that `tools/release.sh` stopped |
+| `--downloads DIR`, `--repo DIR` | other folders than `~/Downloads` and `~/Projects/filetag` |
+
+Every run is logged in `~/.local/state/filetag/logs/apply-release_<time>.log`.
+
+## Use case: a long analysis keeps running during an update
+
+A running `filetag analyze` over many files does not need to be stopped for
+an update. After installing, `filetag update` calls `filetag reload`, which
+asks every running job to switch. A job looks for that request only after a
+file is completely stored; then it asks the installed release for its
+version and, if it is a newer one, continues as that release in the same
+terminal with the same process id and the same arguments. Files analysed so
+far are skipped, so the work goes on where it stopped.
+
+~~~text
+filetag reload --wait 120
+job 41234 (analyze, 0.2.0, since 2026-11-29T21:03:11+00:00): switched 0.2.0 -> 0.3.0
+~~~
+
+Possible answers: `switched A -> B`, `kept: installed release is the running
+one`, `kept: installed release does not answer (...)`, or `requested` while
+the job is still working on its current file. The bookkeeping lives in
+`~/.local/state/filetag/jobs/` (one `<pid>.job` file per running job).

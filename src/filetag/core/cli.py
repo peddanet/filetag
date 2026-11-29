@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess  # nosec B404 - runs the shipped update script with an argument list
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from importlib import resources
 from typing import Any
 
 from filetag import __version__
@@ -14,7 +16,9 @@ from filetag.core.flatname import FlatNamer
 from filetag.core.home import Home
 from filetag.core.indexer import Indexer
 from filetag.core.language import LanguageTagger
+from filetag.core.runcontrol import RunControl, request_reload
 from filetag.core.scanner import Scanner
+from filetag.core.selfrestart import SelfRestart
 from filetag.core.transport import LOCAL, WorkerTransport
 
 DEFAULT_MODEL = "qwen3.8:27b"
@@ -27,20 +31,30 @@ class Cli:
         tagger: Language rules.
         namer: Flat-view name builder.
         home: Data folder of the installation.
+        restart: Restarter used by long jobs for the live update.
+        runner: Starts the update script and returns its exit code.
+        argv: Arguments of the current command line.
     """
 
     def __init__(self, tagger: LanguageTagger | None = None, namer: FlatNamer | None = None,
-                 home: Home | None = None):
+                 home: Home | None = None, restart: SelfRestart | None = None,
+                 runner: Callable[..., int] | None = None):
         """Inject the collaborators.
 
         Args:
             tagger: Language rules; default ``LanguageTagger()``.
             namer: Name builder; default ``FlatNamer()``.
             home: Folders; default ``Home()`` (XDG layout or ``$FILETAG_HOME``).
+            restart: Restarter of long jobs; default ``SelfRestart`` with the
+                arguments of the command line.
+            runner: Runs the update script; default :func:`subprocess.call`.
         """
         self.tagger = tagger or LanguageTagger()
         self.namer = namer or FlatNamer()
         self.home = home or Home()
+        self.restart = restart
+        self.runner = runner or subprocess.call
+        self.argv: list[str] = []
 
     @staticmethod
     def parser() -> argparse.ArgumentParser:
@@ -97,6 +111,27 @@ class Cli:
         search = sub.add_parser("search", help="search the analysed files")
         search.add_argument("query", help="search words (SQLite FTS5 syntax)")
         search.add_argument("--db", default=None, help="database file")
+        update = sub.add_parser("update", help="install a newer release, apply delivered patch "
+                                "archives; running jobs switch after their current file")
+        update.add_argument("--list", action="store_true", help="only show what would be done")
+        update.add_argument("-y", "--yes", action="store_true", help="no questions")
+        update.add_argument("--release-only", action="store_true",
+                            help="only install a newer release (worker hosts)")
+        update.add_argument("--host", action="append", default=[], metavar="HOST",
+                            help="also update the release on this worker host over SSH (repeatable)")
+        update.add_argument("--downloads", default=None, metavar="DIR",
+                            help="folder with patch archives; default ~/Downloads")
+        update.add_argument("--repo", default=None, metavar="DIR",
+                            help="clone of the repository; default ~/Projects/filetag")
+        stop = update.add_mutually_exclusive_group()
+        stop.add_argument("--resume", action="store_true",
+                          help="continue a release that tools/release.sh stopped")
+        stop.add_argument("--abandon", action="store_true",
+                          help="give up a release that tools/release.sh stopped")
+        reload = sub.add_parser("reload", help="ask running jobs to switch to the installed "
+                                "release after their current file")
+        reload.add_argument("--wait", type=float, default=0.0, metavar="SECONDS",
+                            help="wait this long for the answers of the jobs (default 0)")
         return parser
 
     def _db_path(self, given: str | None) -> str:
@@ -179,9 +214,21 @@ class Cli:
         prompts = load_prompts(self.home, args.prompt, args.summary_prompt)
         request = AnalysisRequest(args.model, args.interval, args.think_every, args.max_frames,
                                   args.force, prompts)
-        with Database(self._db_path(args.db)) as db:
-            return AnalysisRun(db, WorkerTransport(args.host, args.worker), request,
-                               self._progress, print).run(args.paths)
+        control = RunControl(self.home.ensure(), "analyze", self.argv,
+                             self.restart or SelfRestart(self.argv))
+        control.register()
+        try:
+            with Database(self._db_path(args.db)) as db:
+                run = AnalysisRun(db, WorkerTransport(args.host, args.worker), request,
+                                  self._progress, print)
+                code = run.run(args.paths, checkpoint=control.switch_wanted)
+        finally:
+            control.unregister()
+        if run.switched:
+            print("filetag: switching to the installed release; "
+                  "the analysed files are skipped", file=sys.stderr)
+            control.switch()
+        return code
 
     @staticmethod
     def models(args: argparse.Namespace) -> int:
@@ -238,6 +285,46 @@ class Cli:
             print(f"{file_id[:8]}  {title}\n          {path}")
         return 0 if hits else 1
 
+    def update(self, args: argparse.Namespace) -> int:
+        """Run the ``update`` sub-command: the shipped script ``data/apply-release.sh``.
+
+        Args:
+            args: Parsed arguments.
+
+        Returns:
+            Exit code of the script.
+        """
+        options: list[str] = []
+        for flag, given in (("--list", args.list), ("--yes", args.yes),
+                            ("--release-only", args.release_only), ("--resume", args.resume),
+                            ("--abandon", args.abandon)):
+            if given:
+                options.append(flag)
+        for host in args.host:
+            options += ["--host", host]
+        for flag, value in (("--downloads", args.downloads), ("--repo", args.repo)):
+            if value:
+                options += [flag, value]
+        env = dict(os.environ, FILETAG_VENV=sys.prefix, FILETAG_VERSION=__version__)
+        with resources.as_file(resources.files("filetag") / "data" / "apply-release.sh") as script:
+            return self.runner(["bash", str(script), *options], env=env)
+
+    def reload(self, args: argparse.Namespace) -> int:
+        """Run the ``reload`` sub-command.
+
+        Args:
+            args: Parsed arguments.
+
+        Returns:
+            0.
+        """
+        answers = request_reload(self.home.root, wait=args.wait)
+        if not answers:
+            print("no running job")
+        for job, answer in answers:
+            print(f"job {job.pid} ({job.command}, {job.version}, since {job.started}): {answer}")
+        return 0
+
     def run(self, argv: Sequence[str]) -> int:
         """Run the command line.
 
@@ -247,11 +334,12 @@ class Cli:
         Returns:
             Exit code.
         """
-        args = self.parser().parse_args(list(argv))
+        self.argv = list(argv)
+        args = self.parser().parse_args(self.argv)
         try:
             handler = {"scan": self.scan, "status": self.status, "analyze": self.analyze,
-                       "models": self.models, "show": self.show,
-                       "search": self.search}.get(args.command)
+                       "models": self.models, "show": self.show, "search": self.search,
+                       "update": self.update, "reload": self.reload}.get(args.command)
             if handler is not None:
                 return handler(args)
             tag = self.tagger.title_tag(args.lang)
