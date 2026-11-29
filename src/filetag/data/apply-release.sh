@@ -21,6 +21,8 @@
 #   installs and reloads. Archives with release=none are applied one after
 #   the other; the run ends after the first archive that releases (the next
 #   one is built on its result). Used archives move to the releases folder.
+#   An archive whose result tree is already in the history of its base was
+#   applied before: it is not asked for, only moved to the releases folder.
 # --resume / --abandon: continue or give up a release that tools/release.sh
 #   stopped (its state is in .git/release-state of the clone).
 #
@@ -243,7 +245,13 @@ if [ ${#FOUND[@]} -gt 0 ]; then
   cd "$REPO"
   git am --abort 2>/dev/null || true         # leftover of an interrupted earlier run
   [ -z "$(git status --porcelain)" ] || { echo "uncommitted changes in $REPO"; exit 1; }
+  git fetch --quiet --tags origin              # for the "already applied" check below
 fi
+# true if tree $2 is the tree of a commit in the history of origin/$1
+# (grep without -q reads to the end: with pipefail an early exit of grep would
+# make git log fail with SIGPIPE and the check false)
+applied_in() { git log --format=%T "origin/$1" | grep -x -- "$2" >/dev/null; }
+SKIPPED=()
 for line in "${FOUND[@]}"; do
   IFS=$'\t' read -r kind name path <<< "$line"
   dir=$(mktemp -d /tmp/filetag-patch.XXXXXX)
@@ -256,6 +264,18 @@ for line in "${FOUND[@]}"; do
   [ "$branch" = "$kind/$name" ] || { echo "patch.info names $branch, the archive $kind/$name"; exit 1; }
   case "$release" in patch|minor|major|none) ;; *) echo "release=$release?"; exit 1 ;; esac
   echo "branch $branch from $base, release: $release - $message"
+  # An archive whose result tree is already in the history of its base was
+  # applied before (by hand or by an earlier run): no question, no guard, the
+  # archive moves to the releases folder like a used one.
+  done_tree="$(info "$infofile" tree)"
+  if [ -n "$done_tree" ] && applied_in "$base" "$done_tree"; then
+    echo "already applied: $branch (tree $done_tree is in the history of origin/$base)"
+    mkdir -p "$ARCHIVE"
+    mv -v --backup=numbered -- "$path" "$ARCHIVE/$(basename "$path" | sed 's/ ([0-9]*)//')"
+    SKIPPED+=("$branch")
+    rm -rf "$dir"
+    continue
+  fi
   if [ "$YES" -eq 0 ]; then
     if [ "$release" = none ]; then question="merge into $base (no release)"; else
       question="apply and publish as $release"; fi
@@ -323,4 +343,5 @@ fi
 
 step "done"
 if [ ${#APPLIED[@]} -gt 0 ]; then echo "applied: ${APPLIED[*]}"; else echo "no patch applied"; fi
+[ ${#SKIPPED[@]} -eq 0 ] || echo "applied before: ${SKIPPED[*]}"
 echo "log: $LOG"

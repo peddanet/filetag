@@ -5,6 +5,14 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `filetag update` no longer stops on a patch archive that was applied
+  before (for example by hand): when the result tree of its `patch.info` is
+  already in the history of its base branch on origin, the archive is moved
+  to the releases folder without a question and reported as
+  "applied before".
+
 ## [0.3.0] - 2026-11-29
 
 ### Added
