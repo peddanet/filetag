@@ -323,7 +323,7 @@ for line in "${FOUND[@]}"; do
     tools/release.sh "$release" -m "$message" --yes
   fi
   mkdir -p "$ARCHIVE"
-  mv -v -- "$path" "$ARCHIVE/$(basename "$path" | sed 's/ ([0-9]*)//')"
+  mv -v --backup=numbered -- "$path" "$ARCHIVE/$(basename "$path" | sed 's/ ([0-9]*)//')"
   APPLIED+=("$branch")
   rm -rf "$dir"
   if [ "$release" != none ]; then

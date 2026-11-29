@@ -410,19 +410,23 @@ def make_archive(project: dict[str, Path], release: str, base_tree: str | None =
 
 
 def test_script_applies_an_archive_and_releases(project: dict[str, Path]) -> None:
-    """Step 2: guards pass, git am applies, release.sh runs with the part of patch.info.
+    """Step 2: guards pass, git am applies, release.sh runs; an older archive is kept.
 
     Args:
         project: Fixture.
     """
     archive = make_archive(project, "minor")
+    state = project["home"] / ".local" / "share" / "filetag" / "releases"
+    state.mkdir(parents=True)
+    (state / archive.name).write_text("older delivery", encoding="utf-8")
     res = script(project["home"], "-y", "--repo", str(project["repo"]), "--downloads",
                  str(archive.parent))
     assert res.returncode == 0, res.stdout + res.stderr
     assert "release.sh minor -m A note --yes" in project["log"].read_text()
     assert git(project["repo"], "show", "feature/demo:NEW.md") == "new"
-    state = project["home"] / ".local" / "share" / "filetag" / "releases"
     assert (state / archive.name).exists() and not archive.exists()
+    kept = state / (archive.name + ".~1~")
+    assert kept.read_text(encoding="utf-8") == "older delivery"  # never overwritten
 
 
 def test_script_merge_only_and_stale_copies(project: dict[str, Path]) -> None:
