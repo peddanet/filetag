@@ -16,19 +16,24 @@ class Scanner:
     Symbolic links are neither followed nor reported; devices, sockets and
     pipes are ignored. Folders named like an entry of ``skip_dirs`` (by
     default ``geloescht``, where filetag moves obsolete items) are not
-    entered. Unreadable folders and files are collected in ``errors``; the
-    walk continues.
+    entered, nor are hidden folders below the root (name starting with a
+    dot: configuration, caches, the desktop trash ``.local/share/Trash`` and
+    ``.Trash-<uid>`` on removable drives) unless ``skip_hidden`` is False; a
+    hidden folder given as the root itself is walked. Unreadable folders and
+    files are collected in ``errors``; the walk continues.
 
     Attributes:
         include: Extensions to report (lower case, with dot); None for all.
         exclude: Extensions never to report.
         skip_dirs: Folder names that are not entered.
         skip_paths: Absolute paths never to report (the database itself).
+        skip_hidden: Do not enter hidden folders below the root.
         errors: ``(path, message)`` pairs of the last walk.
     """
 
     def __init__(self, include: Iterable[str] | None = None, exclude: Iterable[str] = (),
-                 skip_dirs: Iterable[str] = SKIP_DIRS, skip_paths: Iterable[str] = ()):
+                 skip_dirs: Iterable[str] = SKIP_DIRS, skip_paths: Iterable[str] = (),
+                 skip_hidden: bool = True):
         """Set the filters.
 
         Args:
@@ -36,11 +41,13 @@ class Scanner:
             exclude: Extensions never to report.
             skip_dirs: Folder names that are not entered.
             skip_paths: Absolute paths never to report.
+            skip_hidden: Do not enter hidden folders below the root.
         """
         self.include = None if include is None else {self.norm_ext(e) for e in include}
         self.exclude = {self.norm_ext(e) for e in exclude}
         self.skip_dirs = frozenset(skip_dirs)
         self.skip_paths = frozenset(os.path.abspath(p) for p in skip_paths)
+        self.skip_hidden = skip_hidden
         self.errors: list[tuple[str, str]] = []
 
     @staticmethod
@@ -89,7 +96,8 @@ class Scanner:
         """
         self.errors = []
         for folder, dirs, files in os.walk(os.path.abspath(root), onerror=self._error):
-            dirs[:] = sorted(d for d in dirs if d not in self.skip_dirs)
+            dirs[:] = sorted(d for d in dirs if d not in self.skip_dirs
+                             and not (self.skip_hidden and d.startswith(".")))
             for name in sorted(files):
                 path = os.path.join(folder, name)
                 if path in self.skip_paths or not self.wanted(name):

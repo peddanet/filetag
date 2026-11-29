@@ -102,6 +102,20 @@ Notes:
   This prevents files in an unreadable folder from being reported as gone.
 * Symbolic links are not followed. Folders named `geloescht` are skipped,
   because filetag moves obsolete items there.
+* Hidden folders below the given folder (name starting with a dot, for
+  example `.config`, `.cache`, the desktop trash `.local/share/Trash` and
+  `.Trash-1000` on removable drives) are skipped by `scan` and `analyze`. To
+  include one, give it as the folder itself, for example
+  `filetag scan ~/.hidden-videos`.
+* Files ending in `.ts` or `.mts` count as video only when they start like
+  an MPEG transport stream; TypeScript source files with the same endings
+  count as documents.
+* When three files in a row fail with the same error, `filetag analyze`
+  asks the worker for its models. It stops when the worker or Ollama is not
+  reachable or the model is missing, because every further file would fail
+  the same way; fix the cause and run the same command again (analysed
+  files are skipped). If the worker and the model are fine, the files
+  themselves are faulty and the run goes on.
 
 ## Use case: scan only some file types
 

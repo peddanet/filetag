@@ -11,7 +11,7 @@ from filetag.core import indexer as indexer_module
 from filetag.core.cli import Cli
 from filetag.core.database import Database
 from filetag.core.entry import ScanEntry
-from filetag.core.filekind import KindClassifier
+from filetag.core.filekind import KindClassifier, is_transport_stream
 from filetag.core.fingerprint import Fingerprinter
 from filetag.core.home import Home
 from filetag.core.indexer import Indexer, utc_now
@@ -141,6 +141,54 @@ def test_kind(name: str, kind: str, mime: str | None) -> None:
         mime: Expected MIME type.
     """
     assert KindClassifier().classify(name) == (kind, mime)
+
+
+def test_ts_content_decides_between_stream_and_typescript(tmp_path: Path) -> None:
+    """Transport streams (188- and 192-byte packets) are video; TypeScript is a document.
+
+    Args:
+        tmp_path: Temporary folder.
+    """
+    plain = bytearray(188 * 3)
+    plain[0::188] = b"\x47" * 3
+    bdav = bytearray(192 * 3 + 4)
+    for offset in (4, 196, 388):
+        bdav[offset] = 0x47
+    stream = write(tmp_path / "rec.ts", bytes(plain))
+    avchd = write(tmp_path / "CAM.MTS", bytes(bdav))
+    source = write(tmp_path / "index.d.ts", b"export declare const x: number;\n" * 20)
+    short = write(tmp_path / "tiny.ts", b"\x47")
+    classify = KindClassifier().classify
+    assert classify(str(stream)) == ("video", "video/mp2t")
+    assert classify(str(avchd)) == ("video", "video/mp2t")
+    assert classify(str(source)) == ("document", "text/x-typescript")
+    assert classify(str(short)) == ("document", "text/x-typescript")
+    assert classify("not-there.ts") == ("video", "video/mp2t")
+    assert not is_transport_stream(str(short))
+    source.chmod(0)
+    try:
+        if not os.access(source, os.R_OK):  # root reads everything
+            assert classify(str(source)) == ("video", "video/mp2t")
+    finally:
+        source.chmod(0o600)
+
+
+def test_scanner_skips_hidden_folders_below_the_root(tmp_path: Path) -> None:
+    """Hidden folders are not entered unless they are the root or skipping is off.
+
+    Args:
+        tmp_path: Temporary folder.
+    """
+    write(tmp_path / "Videos" / "a.mp4", b"1")
+    write(tmp_path / ".cache" / "b.mp4", b"2")
+    write(tmp_path / ".local" / "share" / "Trash" / "files" / "c.mp4", b"3")
+    write(tmp_path / ".hidden-root" / "d.mp4", b"4")
+    names = [os.path.relpath(e.path, tmp_path) for e in Scanner().walk(str(tmp_path))]
+    assert names == ["Videos/a.mp4"]
+    hidden = [os.path.basename(e.path) for e in Scanner().walk(str(tmp_path / ".hidden-root"))]
+    assert hidden == ["d.mp4"]
+    everything = Scanner(skip_hidden=False).walk(str(tmp_path))
+    assert len(list(everything)) == 4
 
 
 def test_scanner_filters_links_and_skip_dirs(tree: Path) -> None:

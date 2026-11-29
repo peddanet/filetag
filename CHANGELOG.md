@@ -5,6 +5,24 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `.ts` and `.mts` files count as video only when their first packets carry
+  the MPEG transport stream sync byte; TypeScript sources with these endings
+  (for example `*.d.ts` in `node_modules`) are documents now and are no
+  longer sent to the model.
+- `filetag scan` and `filetag analyze` no longer enter hidden folders below
+  the given folder (configuration, caches, browser extensions, the desktop
+  trash); a hidden folder given as the folder itself is still walked.
+- `filetag analyze` checks the worker and the model when three files in a
+  row failed with the same error, and stops when the worker gives no model
+  list or the model is missing, instead of trying every remaining file (an
+  unreachable Ollama made a run fail on thousands of files). Faulty files
+  alone do not stop the run.
+- `filetag update` keeps a file of the same name in the releases folder
+  (numbered backup) when it moves a used archive there, instead of
+  overwriting it.
+
 ## [0.3.1] - 2026-11-29
 
 ### Fixed
