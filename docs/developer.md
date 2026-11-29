@@ -366,6 +366,45 @@ and `os.execv`), `request_reload` and `running_jobs` for `filetag reload`.
 The switch needs no schema change: the old run ends as `done` for the files
 it handled, the new process starts its own run.
 
+## Split along a timetable (`filetag.split`)
+
+A side function: it cuts a long recording (a conference livestream) into
+typed pieces that cover the stream without a gap. It does not touch the
+analysis path, the database or the worker protocol. The package holds the
+pure logic of the prototype `aicd_split` v12 (verified on three rooms, 31
+talks); media access, the command `filetag split` and the GUI follow.
+
+~~~mermaid
+flowchart LR
+    T[timetable.csv] --> C[StreamClock: clock time to position]
+    C --> P[picture search: card anchor and bounds - later increment]
+    P --> S[by_sound: starts and ends in pauses]
+    S --> F[apply_fixes: fixes.csv]
+    F --> M[mark_silent_pre: silent pre-programme joins the pause]
+    M --> X[plan_pieces: contiguous pieces, names]
+~~~
+
+| Module | Content |
+|---|---|
+| `timetable` | `Slot`, `parse_timetable`, `StreamClock` (time zone of the event, stream start in UTC) |
+| `sound` | `silences` (dB below the speech level), `by_sound`, `is_silent`, `mark_silent_pre`; all thresholds in `SoundSettings` (were fixed in v12) |
+| `fixes` | `parse_fixes`, `apply_fixes` for `fixes.csv` (`start`, `end`, `clip`, `part`) |
+| `pieces` | `Talk`, `Piece`, `plan_pieces`, `pieces_csv` |
+
+Rules of `plan_pieces`:
+
+* stream start, pauses and stream end are `<prefix>_<HHMM>_Streambeginn`,
+  `_Pause`, `_Streamende`; a talk is `<prefix>_<HHMM>_<speaker>_<title>_1-Vortrag`;
+* speech before a talk is `_0-<Label>` with one part and `_0a-`, `_0b-` ...
+  with several (owner's correction of 2026-11-28);
+* a silent pre-programme belongs to the pause;
+* W-4: a filler or part shorter than 20 s is attached to the previous piece
+  (at the very start to the next one); v12 dropped it, so the stream end of
+  room 3 (18 s) was missing. Talk pieces are never merged away.
+
+Golden data: `tests/test_split.py` reproduces the owner's confirmed final
+cut of room 3 (27 files, invented speaker names).
+
 ## Workflow
 
 Branching model, quality gates and coding rules: `CONTRIBUTING.md`.
