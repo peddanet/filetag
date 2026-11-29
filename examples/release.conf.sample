@@ -1,0 +1,15 @@
+# release.conf - answers given in advance for tools/release.sh and tools/check.sh
+# (dev-conventions bundle v22, read by tools/answers.sh; never executed).
+#
+# Copy to one of (normal user, nothing else to install):
+#   ~/.config/dev-conventions/release.conf   for all projects
+#   ~/.config/<tool>/release.conf            for one project (<tool> = name in pyproject.toml)
+# The project file wins over the one for all projects; an option of
+# release.sh (--publish=no, --test-workers=all, ...) wins over both.
+# A key that is missing keeps its built-in default (shown on the right).
+
+RELEASE_NOW=yes     # feature branch: build the release now?           yes | no | ask (default yes)
+MERGE_ONLY=yes      # feature without release: merge into develop?     yes | no | ask (default yes)
+PUBLISH=ask         # push main, develop and the tag?                  yes | no | ask (default ask)
+INSTALL=yes         # install the new release?                         yes | no | ask (default yes)
+TEST_WORKERS=free   # test workers of check.sh: free | all | <number> | ask       (default free)
