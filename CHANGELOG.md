@@ -5,6 +5,8 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-11-29
+
 ### Fixed
 
 - `filetag update` no longer stops on a patch archive that was applied
