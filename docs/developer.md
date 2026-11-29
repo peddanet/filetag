@@ -335,6 +335,37 @@ condensed in blocks of 30 captions before title and story are generated.
 * Names that become obsolete (new title after re-analysis) are moved into
   the subfolder `geloescht` of the flat view, never removed.
 
+## Update and live update (sequence)
+
+`filetag update` runs the shipped script `src/filetag/data/apply-release.sh`
+(dev-conventions bundle v23, chapters "<tool> update" and "Live update").
+A long job registers in `<state>/jobs/`; its safe point is the moment after
+a file's analysis is committed.
+
+~~~mermaid
+sequenceDiagram
+    participant U as filetag update
+    participant I as install.sh / pip
+    participant R as filetag reload
+    participant J as running filetag analyze (PID n)
+    participant N as installed release
+    U->>I: install vX.Y.Z into ~/.local/share/filetag/venv
+    U->>R: reload
+    R->>J: write jobs/n.restart
+    J->>J: finish and commit the current file
+    J->>N: python -m filetag --version
+    N-->>J: filetag X.Y.Z
+    J->>J: write jobs/n.answer "switched A -> X.Y.Z", end the run as done
+    J->>N: os.execv(python -m filetag analyze ...) - same PID, same terminal
+    N->>N: skip the analysed files, continue
+~~~
+
+Classes: `RunControl` (registration, request, answer, switch decision),
+`SelfRestart` (from the bundle template `templates/selfrestart.py`: probe
+and `os.execv`), `request_reload` and `running_jobs` for `filetag reload`.
+The switch needs no schema change: the old run ends as `done` for the files
+it handled, the new process starts its own run.
+
 ## Workflow
 
 Branching model, quality gates and coding rules: `CONTRIBUTING.md`.

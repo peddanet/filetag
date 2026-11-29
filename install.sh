@@ -11,7 +11,8 @@
 #      venv whose Python vanished is rebuilt, unless a process still runs
 #      from it - then it stops and says so)
 #   4. links ~/.local/bin/filetag and ~/.local/bin/filetag-worker to the venv
-#   5. checks that both commands report the version of the tag
+#   5. checks that both commands report the version of the tag and asks
+#      running jobs to switch to it after their current file (filetag reload)
 # The same venv path is reused on every update, so a running job can switch
 # to the new release at a safe point (live update). Nothing outside the
 # venv, the two links and the temporary folder is written; the temporary
@@ -93,6 +94,9 @@ for cmd in "${COMMANDS[@]}"; do
     [[ "$reported" == "$cmd $VERSION" ]] || die "$cmd reports '$reported', expected '$cmd $VERSION'"
 done
 pass "$VERSION" "$((SECONDS - START)) s"
+# running jobs switch to this release after their current file (live update);
+# releases before 0.3.0 have no reload command, so a failure is only noted
+"$BIN/filetag" reload || note "filetag reload failed - running jobs keep their release"
 
 title "Result"
 info "${G}${B}DONE${X}  $TOOL $VERSION installed  $(ts "$((SECONDS - START)) s")"

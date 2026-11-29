@@ -185,8 +185,9 @@ release message), never with a version number. `filetag update` first
 installs a newer release if there is one, then asks once whether to apply
 the archive, checks the hashes, applies it with `git am` on its branch and
 runs `tools/release.sh` with the part and message from `patch.info`.
-`filetag update` is planned and not built yet; until then the archive is
-applied by hand with the commands that come with it.
+The script is `src/filetag/data/apply-release.sh` (port of the bundle's
+`reference/mediatools-apply-release.sh`); a stopped release is continued
+with `filetag update --resume` or given up with `filetag update --abandon`.
 
 
 ### Gates before every push

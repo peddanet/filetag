@@ -68,6 +68,13 @@ and links `~/.local/bin/filetag` and `~/.local/bin/filetag-worker`
 (`~/.local/bin` is on the `PATH` of a login shell). Controller and worker
 are the same package.
 
+## Update
+
+`filetag update` installs a newer release (and applies delivered patch
+archives on a developer machine); running analyses switch to the new release
+after their current file. `filetag update --host kirechner` also updates a
+worker host. Details: `docs/user-guide.md`, "Use case: update filetag".
+
 ## Documentation
 
 * `docs/user-guide.md` - installation and use, step by step
