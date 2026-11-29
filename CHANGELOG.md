@@ -5,6 +5,8 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-11-30
+
 ### Fixed
 
 - `.ts` and `.mts` files count as video only when their first packets carry
