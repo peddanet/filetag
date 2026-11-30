@@ -358,10 +358,15 @@ of `qwen3-vl:8b` (which is the thinking variant in the Ollama library).
    with the newest release tag on GitHub and installs a newer one - with
    `install.sh` of the clone `~/Projects/filetag` if there is one, else
    with pip into the running venv.
-2. Patch archives `filetag-feature-<name>.tar.gz` or
-   `filetag-hotfix-<name>.tar.gz` in `~/Downloads` are shown next; for each
-   one filetag asks once, checks that the clone has the expected base,
-   applies the patches and releases them with `tools/release.sh`. Used
+2. Patch archives `filetag-feature-<name>-vX.Y.Z.tar.gz` or
+   `filetag-hotfix-<name>-vX.Y.Z.tar.gz` in `~/Downloads` are listed next,
+   numbered and with the planned version (an archive that only merges has
+   no version in its name). For each one filetag asks once (`-y`: no
+   question), checks that the clone has the expected base and that the
+   planned version is the version the release will get, applies the
+   patches and releases them with `tools/release.sh`. Each archive ends
+   with a line `result: ...`, the run with
+   `Result: <n> applied, <n> skipped - m:ss total`. Used
    archives move to `~/.local/share/filetag/releases/`; older browser copies
    (`... (1).tar.gz`) move to its subfolder `stale/` - nothing is deleted.
 3. `filetag update --host gpu-box` also brings the worker host up to the

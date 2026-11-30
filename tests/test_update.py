@@ -288,12 +288,14 @@ def git(cwd: Path, *args: str) -> str:
                           text=True, env=env, timeout=TIMEOUT).stdout.strip()
 
 
-def script(home: Path, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
+def script(home: Path, *args: str, input_text: str | None = None,
+           **env: str) -> subprocess.CompletedProcess[str]:
     """Run the update script with a fake home.
 
     Args:
         home: Home folder of the test.
         *args: Script options.
+        input_text: Answers on standard input; None for no input.
         **env: Extra environment.
 
     Returns:
@@ -302,7 +304,7 @@ def script(home: Path, *args: str, **env: str) -> subprocess.CompletedProcess[st
     full = dict(os.environ, HOME=str(home), NO_COLOR="1", APPLY_RELEASE_ALLOW_ROOT="1",
                 XDG_STATE_HOME=str(home / ".local" / "state"),
                 XDG_DATA_HOME=str(home / ".local" / "share"), **GIT_ENV, **env)
-    return subprocess.run(["bash", str(SCRIPT), *args], capture_output=True, text=True,
+    return subprocess.run(["bash", str(SCRIPT), *args], capture_output=True, text=True, input=input_text,
                           env=full, timeout=TIMEOUT, check=False)
 
 
@@ -375,13 +377,16 @@ def test_script_installs_newer_release_and_reloads(project: dict[str, Path]) -> 
     assert "v0.2.0 - installed" in res.stdout
 
 
-def make_archive(project: dict[str, Path], release: str, base_tree: str | None = None) -> Path:
+def make_archive(project: dict[str, Path], release: str, base_tree: str | None = None,
+                 version: str = "", name_version: str = "") -> Path:
     """Build a patch archive for a feature branch on develop.
 
     Args:
         project: Fixture.
         release: Value of ``release`` in patch.info.
         base_tree: Tree to write as base; default the real one.
+        version: Value of ``version`` in patch.info; empty for none.
+        name_version: Version in the archive name (``-vX.Y.Z``); empty for none.
 
     Returns:
         The archive in the download folder.
@@ -399,11 +404,12 @@ def make_archive(project: dict[str, Path], release: str, base_tree: str | None =
     (out / "patch.info").write_text(
         "branch=feature/demo\nbase=develop\n"
         f"base_tree={base_tree or git(work, 'rev-parse', 'origin/develop^{tree}')}\n"
-        f"tree={git(work, 'rev-parse', 'HEAD^{tree}')}\nrelease={release}\nmessage=A note\n",
+        f"tree={git(work, 'rev-parse', 'HEAD^{tree}')}\nrelease={release}\n"
+        + (f"version={version}\n" if version else "") + "message=A note\n",
         encoding="utf-8")
     dl = project["tmp"] / "dl"
     dl.mkdir(exist_ok=True)
-    target = dl / "filetag-feature-demo.tar.gz"
+    target = dl / f"filetag-feature-demo{'-v' + name_version if name_version else ''}.tar.gz"
     with tarfile.open(target, "w:gz") as tar:
         tar.add(out, arcname="filetag-feature-demo")
     return target
@@ -492,3 +498,59 @@ def test_script_resume_and_abandon(project: dict[str, Path], tmp_path: Path) -> 
         assert f"release.sh {flag}" in project["log"].read_text()
     res = script(project["home"], "--resume", "--repo", str(tmp_path / "none"))
     assert res.returncode == 1 and "needs the clone" in res.stdout
+
+
+def test_script_versioned_archive_counts_units(project: dict[str, Path]) -> None:
+    """A planned version that fits is shown, asked, released and counted.
+
+    Args:
+        project: Fixture.
+    """
+    archive = make_archive(project, "minor", version="0.3.0", name_version="0.3.0")
+    res = script(project["home"], "--repo", str(project["repo"]), "--downloads", str(archive.parent),
+                 input_text="y\n")
+    assert res.returncode == 0, res.stdout + res.stderr
+    out = res.stdout
+    assert "patch archives:    1, applied oldest first" in out
+    assert "  1  pending  feature  demo" in out and "v0.3.0   filetag-feature-demo-v0.3.0.tar.gz" in out
+    assert "=== Archive 1/1  filetag-feature-demo-v0.3.0.tar.gz" in out
+    assert "release: minor -> v0.3.0 - A note" in out
+    assert "result: done, released as minor v0.3.0 (0:0" in out
+    assert "Result: 1 applied, 0 skipped - 0:0" in out
+
+
+@pytest.mark.parametrize("release, version, name_version, message", [
+    ("patch", "0.3.0", "0.3.0", "STOPP: planned v0.3.0, but the release would be v0.2.1 (newest tag v0.2.0 + patch)"),
+    ("minor", "0.3.0", "0.4.0", "STOPP: the archive name says v0.4.0, its patch.info version=0.3.0"),
+    ("none", "0.3.0", "", "STOPP: release=none brings no version, but patch.info plans version=0.3.0"),
+])
+def test_script_stops_on_a_wrong_planned_version(project: dict[str, Path], release: str, version: str,
+                                                 name_version: str, message: str) -> None:
+    """A planned version that does not fit stops before anything is applied.
+
+    Args:
+        project: Fixture.
+        release: Part in patch.info.
+        version: Planned version in patch.info.
+        name_version: Version in the archive name.
+        message: Expected stop line.
+    """
+    archive = make_archive(project, release, version=version, name_version=name_version)
+    res = script(project["home"], "-y", "--repo", str(project["repo"]), "--downloads", str(archive.parent))
+    assert res.returncode == 1 and message in res.stdout, res.stdout
+    assert archive.exists() and "release.sh" not in project["log"].read_text()
+    assert git(project["repo"], "branch", "--list", "feature/demo") == ""
+
+
+def test_script_counts_a_declined_archive(project: dict[str, Path]) -> None:
+    """An archive that is not confirmed stays, is named and counted as skipped.
+
+    Args:
+        project: Fixture.
+    """
+    archive = make_archive(project, "minor")
+    res = script(project["home"], "--repo", str(project["repo"]), "--downloads", str(archive.parent),
+                 input_text="n\n")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "result: skipped, not confirmed" in res.stdout and "not confirmed: feature/demo" in res.stdout
+    assert "Result: 0 applied, 1 skipped" in res.stdout and archive.exists()

@@ -205,11 +205,19 @@ The effect decides, not the place of the change; several rows: the highest.
 
 ### Patches from outside
 
-Patches delivered by Claude come as archive `filetag-<kind>-<name>.tar.gz`
-with the patches and `patch.info` (branch, base and result hashes, part,
-release message), never with a version number. `filetag update` first
-installs a newer release if there is one, then asks once whether to apply
-the archive, checks the hashes, applies it with `git am` on its branch and
+Patches delivered by Claude come as archive
+`filetag-<kind>-<name>-vX.Y.Z.tar.gz` with the patches and `patch.info`
+(branch, base and result hashes, part, planned version `version=X.Y.Z`,
+release message). The version in the name and in `patch.info` is the
+*planned* one; the release number itself is still computed by
+`tools/release.sh` from the newest tag and the part, and `__version__` is
+never part of a patch. `filetag update` checks before any change that the
+planned version equals the newest tag on `origin/main` raised by the part;
+if another release came first it stops and a new archive is needed. An
+archive with `release=none` has no version (`filetag-<kind>-<name>.tar.gz`).
+`filetag update` first installs a newer release if there is one, then asks
+once per archive (`-y`: no question; `tools/release.sh` itself always runs
+with `--yes`), checks the hashes, applies it with `git am` on its branch and
 runs `tools/release.sh` with the part and message from `patch.info`.
 The script is `src/filetag/data/apply-release.sh` (port of the bundle's
 `reference/mediatools-apply-release.sh`); a stopped release is continued
