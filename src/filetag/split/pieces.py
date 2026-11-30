@@ -26,7 +26,7 @@ MIN_PIECE = 20.0
 
 
 @dataclass
-class Talk:
+class Talk:  # pylint: disable=too-many-instance-attributes
     """One talk of the timetable with its boundaries (positions in seconds).
 
     Attributes:
@@ -41,6 +41,12 @@ class Talk:
         parts: Labelled parts before the talk: ``(position, label)``.
         clip_fixed: True if ``clip`` was set by hand.
         pre_silent: True if the stretch ``clip..talk`` is silent (belongs to the pause).
+        anchor: Position of the frame that names the talk, -1 when none was found.
+        kind: Frame class at the anchor (``announcement``, ``slide``, ``stage``, ``other``, ``-``).
+        score: Match of the anchor frame text against the timetable line (0..1).
+        evidence: Timetable words found in the anchor frame.
+        card_first: First second of the announcement card, -1 without card.
+        card_last: Last second of the announcement card, -1 without card.
     """
 
     slot: Slot
@@ -54,6 +60,12 @@ class Talk:
     parts: list[tuple[float, str]] = field(default_factory=list)
     clip_fixed: bool = False
     pre_silent: bool = False
+    anchor: float = -1.0
+    kind: str = "-"
+    score: float = 0.0
+    evidence: str = ""
+    card_first: float = -1.0
+    card_last: float = -1.0
 
     @property
     def status(self) -> str:

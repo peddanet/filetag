@@ -16,6 +16,7 @@ from filetag.worker.errors import WorkerError
 from filetag.worker.health import Health
 from filetag.worker.jobrunner import JobRunner
 from filetag.worker.ollama import OllamaClient
+from filetag.worker.segment import SegmentAction, add_parser
 
 
 def stop_job(signum: int, _frame: FrameType | None) -> None:
@@ -110,6 +111,7 @@ class WorkerCli:
                            ("rm", "remove a model")):
             sub.add_parser(name, help=text).add_argument("model", help="model name")
         sub.add_parser("job", help="run one job: job line and file on standard input")
+        add_parser(sub)
         return parser
 
     def providers(self) -> int:
@@ -195,6 +197,8 @@ class WorkerCli:
             return self.models()
         if args.command == "job":
             return self.job()
+        if args.command == "segment":
+            return SegmentAction(client=self.client).run(args)
         if args.command in ("ps", "show", "pull", "rm"):
             return self.manage(args.command, getattr(args, "model", None))
         report = self.health.report()
