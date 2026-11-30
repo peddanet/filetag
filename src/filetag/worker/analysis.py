@@ -34,9 +34,16 @@ CAPTION_FORMAT = (
     "WATERMARKS: <visible watermarks, logos or web addresses separated by semicolons, or NONE>"
 )
 FINAL_INSTRUCTION = (
-    " Answer with a short descriptive title, a readable description of two to five sentences "
-    "and up to ten lower-case search tags."
+    " Answer with a short title that names what happens, who is seen and where (for example "
+    "'Two men lifting weights in a garage gym'), never a generic heading made of words such "
+    "as video, summary, description, scene or segment; a readable description of two to five "
+    "sentences; and up to ten lower-case search tags."
 )
+# Words that alone make no title; a title consisting only of them is asked for again.
+GENERIC_TITLE_WORDS = frozenset({
+    "a", "an", "the", "of", "and", "video", "videos", "clip", "clips", "summary", "summaries",
+    "description", "descriptions", "scene", "scenes", "segment", "segments", "overview",
+    "content", "analysis", "footage", "recording"})
 FINAL_SCHEMA = {
     "type": "object",
     "properties": {"title": {"type": "string"}, "story": {"type": "string"},
@@ -71,6 +78,19 @@ def parse_caption(text: str) -> tuple[str, list[str]]:
         return text.strip(), []
     marks = (mark.strip() for mark in re.split(r"[;\n]+", match.group("marks") or ""))
     return match.group("text").strip(), [m for m in marks if m and m.upper() != "NONE"]
+
+
+def generic_title(title: str) -> bool:
+    """Tell whether a title says nothing about the content.
+
+    Args:
+        title: Title proposed by the model.
+
+    Returns:
+        True when the title is empty or made only of ``GENERIC_TITLE_WORDS``.
+    """
+    words = re.findall(r"[a-z0-9]+", title.lower())
+    return all(word in GENERIC_TITLE_WORDS for word in words)
 
 
 def confirmed_marks(captions: list[Caption]) -> list[str]:
@@ -255,9 +275,12 @@ class Analyzer:
             capable: Whether the model supports the thinking switch.
 
         Returns:
-            The decoded fields, or None after two unusable answers.
+            The decoded fields; a generic title (``generic_title``) is asked for
+            once more and kept only when no better answer came; None after two
+            unusable answers.
         """
         prompt = f"{settings.summary_prompt}{FINAL_INSTRUCTION}\n\n{material}"
+        generic: dict[str, Any] | None = None
         for _ in range(2):
             answer = self.client.generate(
                 settings.model, prompt,
@@ -270,8 +293,10 @@ class Analyzer:
             if (isinstance(data, dict) and isinstance(data.get("title"), str)
                     and isinstance(data.get("story"), str)
                     and isinstance(data.get("tags"), list)):
-                return data
-        return None
+                if not generic_title(data["title"]):
+                    return data
+                generic = data
+        return generic
 
     def _describe(self, settings: Settings, captions: list[Caption],
                   capable: bool) -> tuple[str, str, list[str]]:

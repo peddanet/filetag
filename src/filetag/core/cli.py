@@ -254,6 +254,19 @@ class Cli:
         return 0
 
     @staticmethod
+    def _say(line: str) -> None:
+        """Print one line of the run at once.
+
+        Standard output is block-buffered when it goes into a pipe or a file
+        (``| tee log``); without flushing, these lines would appear after all
+        progress lines, which go unbuffered to standard error.
+
+        Args:
+            line: Text to print.
+        """
+        print(line, flush=True)
+
+    @staticmethod
     def _progress(event: dict[str, Any]) -> None:
         """Print one progress event of the worker.
 
@@ -284,7 +297,7 @@ class Cli:
         try:
             with Database(self._db_path(args.db)) as db:
                 run = AnalysisRun(db, WorkerTransport(args.host, args.worker), request,
-                                  self._progress, print)
+                                  self._progress, self._say)
                 code = run.run(args.paths, checkpoint=control.switch_wanted)
         finally:
             control.unregister()

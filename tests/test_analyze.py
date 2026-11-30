@@ -22,7 +22,8 @@ from filetag.core.database import SCHEMA, Database
 from filetag.core.home import Home
 from filetag.core.transport import WorkerTransport
 from filetag.protocol import Caption, Job, ProtocolError, Result
-from filetag.worker.analysis import Analyzer, Settings, confirmed_marks, parse_caption
+from filetag.worker.analysis import (Analyzer, Settings, confirmed_marks, generic_title,
+                                     parse_caption)
 from filetag.worker.cli import WorkerCli, stop_job
 from filetag.worker.errors import FlaggedContent, WorkerError
 from filetag.worker.jobrunner import JobRunner
@@ -238,6 +239,35 @@ def test_analyzer_handles_poor_answers(tmp_path: Path) -> None:
     assert result.stats["refused"] == 1 and result.stats["empty"] == 2
     assert result.stats["leak"] == 1 and result.title == "" and not result.tags
     assert all(call["think"] is None for call in client.calls)
+
+
+@pytest.mark.parametrize("title, generic", [
+    ("Video Segment Summary", True), ("Video Description Summary", True), ("", True),
+    ("The Video", True), ("Gym exercise session", False), ("Bedroom flexing scenes", False)])
+def test_generic_title(title: str, generic: bool) -> None:
+    """Titles made only of generic words are recognised.
+
+    Args:
+        title: Proposed title.
+        generic: Expected verdict.
+    """
+    assert generic_title(title) is generic
+
+
+def test_final_asks_again_for_a_generic_title(tmp_path: Path) -> None:
+    """A generic title is replaced by the second answer, or kept if nothing better comes.
+
+    Args:
+        tmp_path: Temporary folder.
+    """
+    generic = json.dumps({"title": "Video Segment Summary", "story": "s", "tags": ["a"]})
+    good = json.dumps({"title": "Two men lifting weights", "story": "s", "tags": ["a"]})
+    client = FakeOllama(features=("vision",), finals=(generic, good))
+    assert run_analysis(tmp_path, client).title == "Two men lifting weights"
+    finals = [call for call in client.calls if call["schema"] is not None]
+    assert len(finals) == 2 and "never a generic heading" in finals[0]["prompt"]
+    client = FakeOllama(features=("vision",), finals=(generic,))
+    assert run_analysis(tmp_path, client).title == "Video Segment Summary"
 
 
 def test_analyzer_long_video_is_condensed_in_steps(tmp_path: Path) -> None:
@@ -722,6 +752,47 @@ def test_duration_text(seconds: float, text: str) -> None:
         text: Expected text.
     """
     assert duration_text(seconds) == text
+
+
+def test_output_order_through_a_pipe(tmp_path: Path) -> None:
+    """Run lines and progress lines keep their order when the output goes into a pipe.
+
+    Args:
+        tmp_path: Temporary folder.
+    """
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"12345")
+    worker = fake_worker(tmp_path, GOOD_WORKER)
+    env = {key: value for key, value in os.environ.items() if key != "PYTHONUNBUFFERED"}
+    env["FILETAG_HOME"] = str(tmp_path / "home")
+    done = subprocess.run([sys.executable, "-m", "filetag", "analyze", str(video), "--worker",
+                           worker, "--model", "m"], stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, env=env, check=False, timeout=300)
+    lines = done.stdout.decode().splitlines()
+    assert done.returncode == 0, lines
+    order = [next(i for i, line in enumerate(lines) if line.startswith(start))
+             for start in ("File 1/1: clip.mp4", "  ... frame 1/1", "  done in ", "Result: ")]
+    assert order == sorted(order), lines
+
+
+def test_done_line_counts_frames_and_notes_thinking(tmp_path: Path) -> None:
+    """The result line names the described frames; leaked thinking gets a note.
+
+    Args:
+        tmp_path: Temporary folder.
+    """
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"12345")
+    worker = fake_worker(tmp_path, GOOD_WORKER.replace('"stats": {"frames": 1}',
+                                                       '"stats": {"frames": 3, "leak": 2}'))
+    lines: list[str] = []
+    with Database(":memory:") as db:
+        run = AnalysisRun(db, WorkerTransport(worker=worker), AnalysisRequest("m"),
+                          lambda event: None, lines.append, clock=lambda: "now")
+        assert run.run([str(video)]) == 0
+    assert any(line.startswith("  done in ") and "(1 of 3 frames): Walk" in line for line in lines)
+    assert any(line.startswith("  note: m thought on 2 frame(s) although thinking was off")
+               for line in lines)
 
 
 def test_empty_file_is_skipped_without_the_worker(tmp_path: Path) -> None:

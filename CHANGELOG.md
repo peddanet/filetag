@@ -5,6 +5,23 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-30
+
+### Fixed
+
+- `filetag analyze` prints every line at once, so a log written with
+  `| tee` keeps the order of file lines and progress lines.
+- Titles made only of generic words ("Video Segment Summary") are asked for
+  once more; the instruction for the title asks for what happens, who is
+  seen and where.
+
+### Changed
+
+- The result line of each file names the described frames, e.g.
+  `(4 of 6 frames)`, and a note names a model that thinks although thinking
+  is off (a thinking variant), with the advice to use a variant without
+  thinking.
+
 ## [0.4.0] - 2026-11-30
 
 ### Added

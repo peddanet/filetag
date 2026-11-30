@@ -237,7 +237,13 @@ class AnalysisRun:
         self.db.add_analysis(file_id, run_id, result, self.clock())
         self.db.commit()
         self.outcome = "done"
-        self.report(f"  done in {took}: {result.title or '(no title)'}")
+        frames = result.stats.get("frames")
+        described = f" ({len(result.captions)} of {frames} frames)" if frames else ""
+        self.report(f"  done in {took}{described}: {result.title or '(no title)'}")
+        if result.stats.get("leak"):
+            self.report(f"  note: {self.request.model} thought on {result.stats['leak']} frame(s) "
+                        "although thinking was off; this costs time and can cut answers short - "
+                        "use a variant without thinking (for example an -instruct tag)")
         return True
 
     def backend_problem(self) -> str | None:
