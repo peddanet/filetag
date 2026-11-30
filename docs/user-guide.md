@@ -146,33 +146,50 @@ sudo systemctl restart ollama
 Then `filetag models bench` again; `filetag models ps` should show
 `100 % GPU`.
 
-## Use case: split a conference recording along its timetable (preview)
+## Use case: split a conference recording along its timetable
 
 A livestream of a conference room becomes one file per talk, with the
 pauses and the talk around it in files of their own; together the files
-cover the whole recording. The action runs on the computer where the
-recording lies (it is not copied anywhere); `filetag split` on the
-controller follows in a later release.
+cover the whole recording. `filetag split` runs the work on the computer
+where the recording lies (`split.host`, else `analyze.host`); the recording
+is not copied. Timetable and fixes are read on this machine.
 
 ~~~bash
-filetag-worker segment ~/Videos/room1.mp4 --timetable ~/Videos/room1.csv --day 2026-11-19 --stream-start "2026-11-19 08:15:50" --model qwen3-vl:8b-instruct --workdir ~/Videos/room1-split --prefix SEO2026 --event "SEO Day 2026" > ~/Videos/room1-split.json
+filetag split ~/Videos/room1.mp4 --timetable ~/Videos/room1.csv --day 2026-11-19 --stream-start "2026-11-19 08:15:50" --prefix SEO2026 --event "SEO Day 2026"
+~~~
+
+Look at the lines `CHECK:` and at `plan.csv` in the work folder (columns
+`status`, `note`); then cut:
+
+~~~bash
+filetag split ~/Videos/room1.mp4 --timetable ~/Videos/room1.csv --day 2026-11-19 --stream-start "2026-11-19 08:15:50" --prefix SEO2026 --event "SEO Day 2026" --cut --store both
 ~~~
 
 | Option | Meaning |
 |---|---|
-| `--timetable CSV` | `start;end;speaker;title;kind` with local times, `kind` = `talk` or `break` |
+| `VIDEO` | path of the recording on its host (`~` is resolved there) |
+| `--timetable CSV` | on this machine: `start;end;speaker;title;kind`, local times, `kind` = `talk` or `break` |
 | `--day`, `--stream-start` | date of the event and the stream start in UTC (yt-dlp `release_timestamp`) |
-| `--tz` | time zone of the timetable, default `Europe/Berlin` |
-| `--model` | vision model in Ollama |
-| `--workdir` | `frames.json` (model answers, reused by the next run), `plan.csv`, `pieces.csv` |
-| `--fixes CSV` | boundaries set by hand; default `<workdir>/fixes.csv` if it exists |
-| `--import-prototype DIR` | take over `ocr.json` and `kind.json` of `aicd_split`, answered by `--model` |
+| `--fixes CSV` | on this machine: boundaries set by hand (`HH:MM;start;H:MM:SS`, `end`, `clip`, `part;...;Label`) |
+| `--host`, `--model`, `--tz` | default `split.host`/`split.model` (empty: the `analyze` values), `split.tz` |
+| `--workdir DIR` | work folder on the host of the recording, default `~/.local/state/filetag/split/<name>` there: `frames.json` (model answers, reused by the next run), `plan.csv`, `pieces.csv` |
+| `--import-prototype DIR` | on the host of the recording: take over `ocr.json` and `kind.json` of `aicd_split`, answered by `--model` |
 | `--no-sound` | boundaries from the picture only |
-| `--cut`, `--outdir` | cut the files (no re-encoding) into `<workdir>/pieces` or `--outdir` |
+| `--cut` | cut the files (no re-encoding) |
+| `--store worker\|local\|both` | where the pieces stay; default `split.store` (`ask`: the question comes in the terminal) |
+| `--worker-dir DIR` | folder on the host of the recording, default `<workdir>/pieces` |
+| `--local-dir DIR` | folder on this machine, default `<split.local_dir>/<name>` |
 
-Look at the lines `CHECK:` and at `plan.csv` (columns `status`, `note`)
-before cutting. Cutting again keeps unchanged files and moves changed or
-stale ones into the subfolder `geloescht`; nothing is deleted.
+`local` copies the pieces here, compares each copy with the original by
+SHA-256 and then removes the originals from the transfer folder on the
+host of the recording; `both` copies and keeps them there. Cutting again
+keeps unchanged files and moves changed or stale ones into the subfolder
+`geloescht`; nothing of yours is deleted. Every split is recorded in the
+database (table `segments`, with the source of every boundary).
+
+The worker action behind it can also be called directly on the host of
+the recording: `filetag-worker segment VIDEO --timetable CSV --day ...
+--stream-start ... --model ...`; see `filetag-worker segment --help`.
 
 ## Use case: check a worker
 

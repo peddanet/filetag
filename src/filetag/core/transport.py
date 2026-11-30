@@ -59,15 +59,16 @@ class WorkerTransport:
         remote = " ".join([self.worker or REMOTE_WORKER, action, *(shlex.quote(a) for a in arguments)])
         return [ssh, *SSH_OPTIONS, "--", self.host, remote]
 
-    def ask(self, action: str, *arguments: str, show_progress: bool = False) -> Any:
+    def ask(self, action: str, *arguments: str, show_progress: bool = False, data: str | None = None) -> Any:
         """Run a worker sub-command that answers with JSON.
 
         Args:
-            action: Worker sub-command (``ps``, ``show``, ``pull``, ``rm``).
+            action: Worker sub-command (``ps``, ``show``, ``pull``, ``rm``, ``segment``, ``pieces``).
             *arguments: Its arguments.
             show_progress: True lets the worker's standard error through to
-                this terminal (progress of ``pull``); else it is kept for the
-                error message.
+                this terminal (progress of ``pull`` and ``segment``); else it is
+                kept for the error message.
+            data: Text for the worker's standard input; None gives it none.
 
         Returns:
             The decoded answer.
@@ -75,14 +76,42 @@ class WorkerTransport:
         Raises:
             RuntimeError: The worker failed or gave no JSON.
         """
+        extra: dict[str, Any] = {} if data is None else {"input": data}
         done = subprocess.run(self.command(action, *arguments), stdout=subprocess.PIPE,  # nosec B603
-                              stderr=None if show_progress else subprocess.PIPE, text=True, check=False)
+                              stderr=None if show_progress else subprocess.PIPE, text=True, check=False,
+                              **extra)
         if done.returncode != 0:
             raise RuntimeError((done.stderr or "").strip() or f"the worker failed: {action}")
         try:
             return json.loads(done.stdout)
         except ValueError as exc:
             raise RuntimeError(f"the worker gave no valid answer to {action}") from exc
+
+    def receive(self, action: str, *arguments: str, write: Callable[[bytes], None]) -> None:
+        """Run a worker sub-command whose standard output is binary data.
+
+        Args:
+            action: Worker sub-command (``pieces``).
+            *arguments: Its arguments.
+            write: Receives the data block by block.
+
+        Raises:
+            RuntimeError: The worker failed; its error output is the message.
+        """
+        with subprocess.Popen(self.command(action, *arguments), stdin=subprocess.DEVNULL,  # nosec B603
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            assert proc.stdout is not None and proc.stderr is not None  # nosec B101 - set by PIPE
+            errors: list[bytes] = []
+            stdout, stderr = proc.stdout, proc.stderr
+            reader = threading.Thread(target=lambda: errors.append(stderr.read()), daemon=True)
+            reader.start()
+            for block in iter(lambda: stdout.read(BLOCK), b""):
+                write(block)
+            code = proc.wait()
+            reader.join(timeout=60)
+        if code != 0:
+            message = b"".join(errors).decode(errors="replace").strip()
+            raise RuntimeError(message or f"the worker failed: {action}")
 
     def models(self) -> list[dict[str, Any]]:
         """Ask the worker for its installed models.

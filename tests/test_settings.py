@@ -46,7 +46,7 @@ def test_sample_equals_template_and_every_key_is_in_it() -> None:
     text = template()
     assert (ROOT / "examples" / "config.ini.sample").read_text(encoding="utf-8") == text
     for key in KEYS:
-        assert f"\n{key.name} = {key.default}\n" in text, key.dotted
+        assert f"\n{key.name} = {key.default}".rstrip() + "\n" in text, key.dotted
     assert Settings(ROOT / "examples" / "config.ini.sample").source["analyze.model"] == "file"
 
 

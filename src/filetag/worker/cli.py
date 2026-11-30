@@ -6,7 +6,7 @@ import datetime
 import json
 import signal
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from types import FrameType
 from typing import Any
 
@@ -16,6 +16,7 @@ from filetag.worker.errors import WorkerError
 from filetag.worker.health import Health
 from filetag.worker.jobrunner import JobRunner
 from filetag.worker.ollama import OllamaClient
+from filetag.worker import pieces
 from filetag.worker.segment import SegmentAction, add_parser
 
 
@@ -112,6 +113,7 @@ class WorkerCli:
             sub.add_parser(name, help=text).add_argument("model", help="model name")
         sub.add_parser("job", help="run one job: job line and file on standard input")
         add_parser(sub)
+        pieces.add_parser(sub)
         return parser
 
     def providers(self) -> int:
@@ -191,14 +193,11 @@ class WorkerCli:
             Exit code: 0 ok, 1 not ready or stale facts.
         """
         args = self.parser().parse_args(list(argv))
-        if args.command == "providers":
-            return self.providers()
-        if args.command == "models":
-            return self.models()
-        if args.command == "job":
-            return self.job()
-        if args.command == "segment":
-            return SegmentAction(client=self.client).run(args)
+        plain: dict[str, Callable[[], int]] = {
+            "providers": self.providers, "models": self.models, "job": self.job,
+            "segment": lambda: SegmentAction(client=self.client).run(args), "pieces": lambda: pieces.run(args)}
+        if args.command in plain:
+            return plain[args.command]()
         if args.command in ("ps", "show", "pull", "rm"):
             return self.manage(args.command, getattr(args, "model", None))
         report = self.health.report()

@@ -232,8 +232,12 @@ erDiagram
 keyed by `file_id`. The schema version is kept in `PRAGMA user_version`;
 an older filetag refuses a newer database. Schema version 2 adds `analyses`
 (one result per file, run and model: title, story, watermarks, statistics)
-and `captions` (one row per analysed frame); version 1 is migrated in place.
-Shots, transcripts and embeddings follow in later versions.
+and `captions` (one row per analysed frame); version 3 adds `segments`
+(one row per piece of a split recording: host and path of the recording,
+name, kind, slot, start and end, the source of both boundaries -
+`picture`, `schedule`, `sound`, `hand`, `stream` - status, note and where
+the file is kept). Older versions are migrated in place. Shots,
+transcripts and embeddings follow in later versions.
 
 Times are ISO 8601 in UTC. Rows are never deleted by filetag.
 
@@ -369,12 +373,44 @@ it handled, the new process starts its own run.
 ## Split along a timetable (`filetag.split`)
 
 A side function: it cuts a long recording (a conference livestream) into
-typed pieces that cover the stream without a gap. It does not touch the
-analysis path, the database or the worker protocol. The package holds the
+typed pieces that cover the stream without a gap. The package holds the
 logic of the prototype `aicd_split` v12 (verified on three rooms, 31
-talks); the media access is in `filetag.worker.media`, the worker action
-`filetag-worker segment` runs it on the host of the recording (rule R3).
-The command `filetag split` on the controller and the GUI follow.
+talks); the media access is in `filetag.worker.media`. `filetag split`
+(`filetag.core.split`) runs on the controller and starts the worker action
+`filetag-worker segment` on the host of the recording (rule R3: the
+recording is not copied). Timetable and fixes travel as JSON on the
+worker's standard input (`--stdin`); its progress goes to the terminal, its
+plan comes back as JSON on standard output.
+
+~~~mermaid
+sequenceDiagram
+    participant C as filetag split (controller)
+    participant W as filetag-worker (host of the recording)
+    participant D as database (controller)
+    C->>W: segment VIDEO --stdin [--cut --transfer | --outdir | --checksums]
+    Note over W: picture, sound, fixes, pieces, cut
+    W-->>C: plan as JSON (pieces, boundary sources, outdir, files with SHA-256)
+    opt store local or both
+        loop every piece
+            C->>W: pieces send OUTDIR NAME
+            W-->>C: bytes (hashed while written to NAME.part)
+        end
+        opt store local
+            C->>W: pieces drop OUTDIR NAMES (transfer folder only)
+        end
+    end
+    C->>D: run "split" + one segments row per piece
+~~~
+
+Where the cut pieces stay (rule R5, `--store` or `split.store`, asked in a
+terminal when it is `ask`): `worker` keeps them on the host of the
+recording; `local` cuts them into `<workdir>/transfer` (marked with
+`.filetag-transfer`), copies them, compares the SHA-256 and then empties
+the transfer folder (rule R4); `both` copies and keeps them. A local file
+with the same checksum is kept; a different one moves to `geloescht`.
+`filetag-worker pieces drop` refuses every folder without the marker and
+every name that is not in its `pieces.csv`. With `split.host = local`
+there is nothing to copy and the pieces stay where they are cut.
 
 ~~~mermaid
 flowchart LR
@@ -394,8 +430,8 @@ flowchart LR
 | `picture` | `score`, `CardTracker` (thumbnail proposal), `Verifier` (model check, bisection), `locate`; all values in `PictureSettings` |
 | `sound` | `silences` (dB below the speech level), `by_sound`, `is_silent`, `mark_silent_pre`; all thresholds in `SoundSettings` (were fixed in v12) |
 | `fixes` | `parse_fixes`, `apply_fixes` for `fixes.csv` (`start`, `end`, `clip`, `part`) |
-| `pieces` | `Talk`, `Piece`, `plan_pieces`, `pieces_csv` |
-| `plan` | `SplitJob`, `plan_recording` (the order above), `plan_csv`, `plan_json` |
+| `pieces` | `Talk` (with `start_source`, `end_source`, `clip_source`), `Piece`, `plan_pieces`, `pieces_csv` |
+| `plan` | `SplitJob`, `plan_recording` (the order above), `plan_csv`, `boundary_sources`, `plan_json` |
 | `cutter` | `cut_pieces`, `park`: unchanged files stay, changed and stale ones move to `geloescht` (`<name>.~N~` for older ones, never overwritten) |
 
 Media adapters in `filetag.worker.media.MediaTools`: `levels` (ffmpeg,

@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 FILE_NAME = "filetag.ini"
 
@@ -100,12 +101,71 @@ def _count(value: str) -> int:
     return number
 
 
+def _optional(value: str) -> str:
+    """Accept an empty value (meaning "same as ...") or a safe text.
+
+    Args:
+        value: Raw value.
+
+    Returns:
+        The value.
+
+    Raises:
+        ValueError: The value starts with ``-``.
+    """
+    return value if not value else _text(value)
+
+
+def _zone(value: str) -> str:
+    """Accept an IANA time zone.
+
+    Args:
+        value: Raw value, e.g. ``Europe/Berlin``.
+
+    Returns:
+        The value.
+
+    Raises:
+        ValueError: Unknown time zone.
+    """
+    try:
+        ZoneInfo(_text(value))
+    except (ZoneInfoNotFoundError, ValueError) as exc:
+        raise ValueError("unknown time zone") from exc
+    return value
+
+
+STORE_CHOICES = ("ask", "worker", "local", "both")
+
+
+def _store(value: str) -> str:
+    """Accept where cut pieces are kept.
+
+    Args:
+        value: Raw value.
+
+    Returns:
+        The value.
+
+    Raises:
+        ValueError: Not one of :data:`STORE_CHOICES`.
+    """
+    if value not in STORE_CHOICES:
+        raise ValueError(f"must be one of {', '.join(STORE_CHOICES)}")
+    return value
+
+
 KEYS = (
     Key("analyze", "host", "local", _text, "SSH destination of the worker; local = this machine"),
     Key("analyze", "model", "qwen3-vl:8b-instruct", _text, "Ollama model for the frames"),
     Key("analyze", "interval", "5", _seconds, "seconds between two frames"),
     Key("analyze", "think_every", "6", _count, "every N-th frame with thinking; 0 never, 1 always"),
     Key("analyze", "max_frames", "0", _count, "upper limit of frames per file; 0 = no limit"),
+    Key("split", "host", "", _optional, "host of the recordings; empty = analyze.host"),
+    Key("split", "model", "", _optional, "vision model for the cards; empty = analyze.model"),
+    Key("split", "tz", "Europe/Berlin", _zone, "time zone of the timetables"),
+    Key("split", "store", "ask", _store, "where cut pieces stay: ask, worker, local, both"),
+    Key("split", "local_dir", "~/Videos/filetag-split", _text, "folder on this machine for local copies"),
 )
 BY_NAME = {key.dotted: key for key in KEYS}
 

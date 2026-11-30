@@ -90,20 +90,21 @@ def apply_fixes(talks: list[Talk], fixes: list[Fix],
             log(f"fixes.csv: ignored, no talk at {fix.slot}")
             continue
         if fix.kind == "start":
-            talk.talk = fix.position
+            talk.talk, talk.start_source = fix.position, "hand"
         elif fix.kind == "end":
-            talk.end = fix.position
+            talk.end, talk.end_source = fix.position, "hand"
         elif fix.kind == "clip":
-            talk.clip, talk.clip_fixed = fix.position, True
+            talk.clip, talk.clip_fixed, talk.clip_source = fix.position, True, "hand"
         else:
             talk.parts.append((fix.position, fix.label))
         talk.note = "set by hand"
         log(f"{fix.slot} {fix.kind} set by hand" + (f" ({fix.label})" if fix.label else ""))
     for this, nxt in zip(talks, talks[1:]):
         if not this.break_after and not nxt.clip_fixed:
-            nxt.clip = this.end
+            nxt.clip, nxt.clip_source = this.end, this.end_source
     for talk in talks:
-        talk.clip = min(talk.clip, talk.talk)
+        if talk.talk < talk.clip:
+            talk.clip, talk.clip_source = talk.talk, talk.start_source
         talk.parts = sorted(part for part in talk.parts if talk.clip <= part[0] < talk.talk)
         if talk.parts:
             talk.pre_silent = False
