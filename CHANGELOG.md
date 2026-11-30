@@ -5,6 +5,8 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
 ### Added
 
 - Settings file `~/.config/filetag/filetag.ini` with the defaults of
