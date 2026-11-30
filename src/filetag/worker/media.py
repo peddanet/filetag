@@ -76,7 +76,9 @@ class MediaTools:
         try:
             value = float(done.stdout.decode().strip())
         except ValueError as exc:
-            raise WorkerError("the video duration cannot be read") from exc
+            reason = done.stderr.decode(errors="replace").strip().splitlines()
+            detail = f" (ffprobe: {reason[-1][-200:]})" if reason else ""
+            raise WorkerError(f"the video duration cannot be read{detail}") from exc
         if done.returncode != 0 or value <= 0:
             raise WorkerError("the video has no usable duration")
         return value

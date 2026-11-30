@@ -478,3 +478,79 @@ def test_cli_scan_inside_root_errors_and_bad_root(tree: Path,
     conn.close()
     assert Cli().run(["status", "--db", db]) == 2
     assert "newer" in capsys.readouterr().err
+
+
+def forget_fixture(path: Path) -> None:
+    """Write a database with a good run 1 and a mistaken run 2.
+
+    Run 1 analysed file ``a`` (also seen by run 2 under a second path); run 2
+    registered ``b`` and ``c`` without results.
+
+    Args:
+        path: Database file.
+    """
+    with Database(str(path)) as db:
+        db.start_run("analyze", "h", None, "t1")
+        db.start_run("analyze", "h", None, "t2")
+        for fid, where, run in (("a", "/v/a", 1), ("b", "/v/b", 2), ("c", "/v/c", 2),
+                                ("a", "/trash/a", 2)):
+            db.add_file(fid, 1, "video", None, where, "t")
+            db.put_location(ScanEntry(where, 1, 1, 1, 1), fid, run, "t")
+        db.conn.execute("INSERT INTO tags VALUES ('a', 'x', 'free', 1)")
+        db.finish_run(1, "done", "t")
+        db.finish_run(2, "aborted", "t")
+        db.commit()
+
+
+def test_cli_forget_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """forget shows, asks, backs up and removes only what has no result.
+
+    Args:
+        tmp_path: Temporary folder.
+        capsys: pytest fixture capturing output.
+    """
+    path = tmp_path / "f.db"
+    forget_fixture(path)
+    base = ["forget", "--db", str(path)]
+    assert Cli().run([*base, "--run", "9"]) == 2
+    assert Cli().run([*base, "--run", "2", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "Run 2: analyze, aborted, started t2" in out and "would remove 2 paths and 2 files" in out
+    cli = Cli()
+    cli.ask = lambda prompt: "n"
+    assert cli.run([*base, "--run", "2"]) == 1 and "nothing removed" in capsys.readouterr().out
+
+    def eof(prompt: str) -> str:
+        raise EOFError(prompt)
+
+    cli.ask = eof
+    assert cli.run([*base, "--run", "2"]) == 1
+    cli.ask = lambda prompt: "y"
+    assert cli.run([*base, "--run", "2"]) == 0
+    out = capsys.readouterr().out
+    assert "backup:  " in out and "removed: 2 paths, 2 files" in out
+    backups = list(tmp_path.glob("f.db.bak-*"))
+    assert len(backups) == 1
+    with Database(str(path)) as db:
+        assert db.conn.execute("SELECT id FROM files").fetchall() == [("a",)]
+        assert db.conn.execute("SELECT count(*) FROM locations").fetchone()[0] == 2
+        assert db.run_info(2) == (2, "analyze", "aborted", "t2")
+        with pytest.raises(FileExistsError):
+            db.backup(str(backups[0]))
+    assert Cli().run([*base, "--run", "2", "-y"]) == 0
+    assert "would remove 0 paths and 0 files" in capsys.readouterr().out
+
+
+def test_cli_forget_refuses_a_running_run(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A run that is still running is not touched.
+
+    Args:
+        tmp_path: Temporary folder.
+        capsys: pytest fixture capturing output.
+    """
+    path = tmp_path / "r.db"
+    with Database(str(path)) as db:
+        db.start_run("scan", "h", "/v", "t")
+        db.commit()
+    assert Cli().run(["forget", "--db", str(path), "--run", "1", "-y"]) == 1
+    assert "still running" in capsys.readouterr().err

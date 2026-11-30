@@ -15,7 +15,8 @@ from typing import Any
 
 import pytest
 
-from filetag.core.analyze import AnalysisRequest, AnalysisRun, full_hash, load_prompts
+from filetag.core.analyze import (AnalysisRequest, AnalysisRun, duration_text, full_hash,
+                                  load_prompts)
 from filetag.core.cli import Cli
 from filetag.core.database import SCHEMA, Database
 from filetag.core.home import Home
@@ -306,6 +307,9 @@ def test_media_tools(tmp_path: Path) -> None:
             MediaTools(lambda c, r=result: r, found).duration(video)
     with pytest.raises(WorkerError, match="not installed"):
         MediaTools(lambda c: done(0), lambda name: None).duration(video)
+    broken = subprocess.CompletedProcess([], 1, b"", b"[mov @ 0x1] moov atom not found\nx: Invalid data\n")
+    with pytest.raises(WorkerError, match=r"cannot be read \(ffprobe: x: Invalid data\)"):
+        MediaTools(lambda c: broken, found).duration(video)
     target = tmp_path / "f.jpg"
     with pytest.raises(WorkerError, match="no frame"):
         MediaTools(lambda c: done(0), found).frame(video, 1.0, target)
@@ -593,7 +597,8 @@ def test_cli_analyze_show_search_models(tmp_path: Path, capsys: pytest.CaptureFi
     worker = fake_worker(tmp_path, GOOD_WORKER)
     args = ["analyze", str(archive), "--worker", worker, "--model", "m"]
     assert Cli().run(args) == 0
-    assert "done:" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "File 1/1: clip.mp4" in out and "  done in " in out and "Result: 1 done" in out
     assert Cli().run(args) == 0
     assert "already analysed" in capsys.readouterr().out
     assert Cli().run([*args, "--force"]) == 0
@@ -634,7 +639,10 @@ print(json.dumps({"protocol": 1, "job_id": job["job_id"], "status": "error", "er
                           lambda event: None, lines.append, clock=lambda: "now")
         assert run.run([str(text), str(video)]) == 1
         assert db.status()["last_run"][2] == "done"
-    assert lines[0].startswith("skipped") and "nope" in lines[1]
+    assert lines[0].startswith("Analysing 2 file(s) with m on this machine:")
+    assert "File 1/2: note.txt" in lines and "  skipped, not a video" in lines
+    assert any(line.startswith("  failed after ") and line.endswith(": nope") for line in lines)
+    assert lines[-1].startswith("Result: 0 done, 1 failed, 1 skipped - ")
 
 
 def test_run_stops_after_the_same_error_three_times(tmp_path: Path) -> None:
@@ -663,8 +671,9 @@ print(json.dumps({{"protocol": 1, "job_id": job["job_id"], "status": "error", "e
         assert run.run(videos) == 1
         assert db.status()["last_run"][2] == "aborted"
     assert calls.read_text(encoding="utf-8").count("job") == 4
-    assert lines[-1].startswith("stopped: 3 files in a row failed with the same error (down)")
-    assert "gives no model list" in lines[-1]
+    stop = [line for line in lines if line.startswith("stopped:")]
+    assert stop[0].startswith("stopped: 3 files in a row failed with the same error (down)")
+    assert "gives no model list" in stop[0] and lines[-1].endswith("(run aborted)")
 
 
 @pytest.mark.parametrize("listed, stops", [("m", False), ("other", True)])
@@ -696,11 +705,43 @@ print(json.dumps({{"protocol": 1, "job_id": job["job_id"], "status": "error",
                           lambda event: None, lines.append, clock=lambda: "now")
         assert run.run(videos) == 1
         assert db.status()["last_run"][2] == ("aborted" if stops else "done")
-    failed = [line for line in lines if line.startswith("failed:")]
+    failed = [line for line in lines if line.startswith("  failed after ")]
     if stops:
-        assert len(failed) == 3 and "model m is not installed" in lines[-1]
+        assert len(failed) == 3 and "model m is not installed" in lines[-2]
     else:
         assert len(failed) == 4 and any(line.startswith("note: 3 files") for line in lines)
+
+
+@pytest.mark.parametrize("seconds, text", [(42.4, "42 s"), (192, "3 min 12 s"),
+                                           (3900, "1 h 05 min")])
+def test_duration_text(seconds: float, text: str) -> None:
+    """Durations are written for people.
+
+    Args:
+        seconds: Duration.
+        text: Expected text.
+    """
+    assert duration_text(seconds) == text
+
+
+def test_empty_file_is_skipped_without_the_worker(tmp_path: Path) -> None:
+    """A file of 0 bytes is reported as empty and never sent.
+
+    Args:
+        tmp_path: Temporary folder.
+    """
+    empty = tmp_path / "empty.mp4"
+    empty.write_bytes(b"")
+    worker = fake_worker(tmp_path, "raise SystemExit(9)")
+    lines: list[str] = []
+    with Database(":memory:") as db:
+        run = AnalysisRun(db, WorkerTransport("gpu-host", worker), AnalysisRequest("m"),
+                          lambda event: None, lines.append, clock=lambda: "now")
+        assert run.run([str(empty)]) == 0
+        assert not db.status()["files"]
+    assert lines[0] == "Analysing 1 file(s) with m on gpu-host:"
+    assert "  skipped, empty file (0 bytes)" in lines
+    assert lines[-1].startswith("Result: 0 done, 0 failed, 1 skipped - ")
 
 
 def test_database_migrates_schema_one(tmp_path: Path) -> None:

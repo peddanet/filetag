@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import os
 import socket
+import time
 import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -16,7 +17,7 @@ from filetag.core.fingerprint import Fingerprinter
 from filetag.core.home import Home
 from filetag.core.indexer import utc_now
 from filetag.core.scanner import Scanner
-from filetag.core.transport import Progress, WorkerTransport
+from filetag.core.transport import LOCAL, Progress, WorkerTransport
 from filetag.protocol import Job
 
 BLOCK = 1024 * 1024
@@ -82,6 +83,23 @@ def load_prompts(home: Home, caption: str | None, summary: str | None) -> dict[s
     return prompts
 
 
+def duration_text(seconds: float) -> str:
+    """Write a duration for people.
+
+    Args:
+        seconds: Duration.
+
+    Returns:
+        ``"42 s"``, ``"3 min 12 s"`` or ``"1 h 05 min"``.
+    """
+    total = int(round(seconds))
+    if total < 60:
+        return f"{total} s"
+    if total < 3600:
+        return f"{total // 60} min {total % 60} s"
+    return f"{total // 3600} h {total % 3600 // 60:02d} min"
+
+
 def full_hash(path: str) -> str:
     """Hash a whole file; the worker verifies the transfer with it.
 
@@ -112,6 +130,7 @@ class AnalysisRun:
         classifier: File kinds.
         switched: True when the run ended to switch to a new release.
         last_error: Error of the last failed file, None after a success.
+        outcome: ``done``, ``failed`` or ``skipped`` for the last file.
     """
 
     def __init__(self, db: Database, transport: WorkerTransport, request: AnalysisRequest,
@@ -137,6 +156,7 @@ class AnalysisRun:
         self.classifier = KindClassifier()
         self.switched = False
         self.last_error: str | None = None
+        self.outcome = "skipped"
 
     def videos(self, paths: Iterable[str]) -> list[str]:
         """Expand files and folders to the video files among them.
@@ -192,24 +212,32 @@ class AnalysisRun:
             True when the file needs no further attention.
         """
         self.last_error = None
+        self.outcome = "skipped"
         if self.classifier.classify(path)[0] != "video":
-            self.report(f"skipped, not a video: {path}")
+            self.report("  skipped, not a video")
+            return True
+        if os.path.getsize(path) == 0:
+            self.report("  skipped, empty file (0 bytes)")
             return True
         file_id = self._register(path, run_id)
         self.db.commit()
         if not self.request.force and self.db.has_analysis(file_id, self.request.model):
-            self.report(f"already analysed: {path}")
+            self.report(f"  skipped, already analysed with {self.request.model}")
             return True
+        started = time.monotonic()
         job = Job(uuid.uuid4().hex, "video", os.path.getsize(path), full_hash(path),
                   self.request.options())
         result = self.transport.run_job(job, path, self.progress)
+        took = duration_text(time.monotonic() - started)
         if result.status != "ok":
-            self.report(f"failed: {path}: {result.error}")
+            self.outcome = "failed"
+            self.report(f"  failed after {took}: {result.error}")
             self.last_error = result.error or result.status
             return False
         self.db.add_analysis(file_id, run_id, result, self.clock())
         self.db.commit()
-        self.report(f"done: {path}: {result.title or '(no title)'}")
+        self.outcome = "done"
+        self.report(f"  done in {took}: {result.title or '(no title)'}")
         return True
 
     def backend_problem(self) -> str | None:
@@ -245,14 +273,23 @@ class AnalysisRun:
             ``aborted``.
         """
         videos = self.videos(paths)
+        where = "this machine" if self.transport.host == LOCAL else self.transport.host
+        self.report(f"Analysing {len(videos)} file(s) with {self.request.model} on {where}:")
+        width = len(str(len(videos)))
+        for number, path in enumerate(videos, 1):
+            self.report(f"  {number:>{width}}  {path}")
         run_id = self.db.start_run("analyze", socket.gethostname(), None, self.clock())
         self.db.describe_run(run_id, f"worker:{self.transport.host}", self.request.model)
         failed = 0
         status = "aborted"
         same: list[str] = []
+        counts = {"done": 0, "failed": 0, "skipped": 0}
+        started = time.monotonic()
         try:
             for index, path in enumerate(videos):
+                self.report(f"File {index + 1}/{len(videos)}: {os.path.basename(path)}")
                 failed += int(not self._one(path, run_id))
+                counts[self.outcome] += 1
                 same = [] if self.last_error is None else [
                     e for e in same if e == self.last_error] + [self.last_error]
                 if len(same) >= SAME_ERROR_LIMIT:
@@ -271,4 +308,8 @@ class AnalysisRun:
             status = "done"
         finally:
             self.db.finish_run(run_id, status, self.clock())
+            self.report(f"Result: {counts['done']} done, {counts['failed']} failed, "
+                        f"{counts['skipped']} skipped - "
+                        f"{duration_text(time.monotonic() - started)}"
+                        + ("" if status == "done" else " (run aborted)"))
         return 1 if failed else 0
