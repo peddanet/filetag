@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 import shutil
 import subprocess  # nosec B404
 import threading
@@ -24,18 +25,20 @@ class WorkerTransport:
     """Way to reach one worker.
 
     Attributes:
-        host: ``local`` or an SSH destination such as ``kirechner``.
+        host: ``local`` or an SSH destination such as ``gpu-box``.
         worker: Worker program; default depends on ``host``.
     """
 
     host: str = LOCAL
     worker: str | None = None
 
-    def command(self, action: str) -> list[str]:
+    def command(self, action: str, *arguments: str) -> list[str]:
         """Build the command line.
 
         Args:
             action: Worker sub-command.
+            *arguments: Further arguments, e.g. a model name; quoted for the
+                remote shell.
 
         Returns:
             Program and arguments.
@@ -47,13 +50,39 @@ class WorkerTransport:
             program = shutil.which(self.worker or "filetag-worker")
             if program is None:
                 raise RuntimeError("filetag-worker is not installed here")
-            return [program, action]
+            return [program, action, *arguments]
         if self.host.startswith("-"):
             raise RuntimeError(f"invalid host name: {self.host}")
         ssh = shutil.which("ssh")
         if ssh is None:
             raise RuntimeError("ssh is not installed")
-        return [ssh, *SSH_OPTIONS, "--", self.host, f"{self.worker or REMOTE_WORKER} {action}"]
+        remote = " ".join([self.worker or REMOTE_WORKER, action, *(shlex.quote(a) for a in arguments)])
+        return [ssh, *SSH_OPTIONS, "--", self.host, remote]
+
+    def ask(self, action: str, *arguments: str, show_progress: bool = False) -> Any:
+        """Run a worker sub-command that answers with JSON.
+
+        Args:
+            action: Worker sub-command (``ps``, ``show``, ``pull``, ``rm``).
+            *arguments: Its arguments.
+            show_progress: True lets the worker's standard error through to
+                this terminal (progress of ``pull``); else it is kept for the
+                error message.
+
+        Returns:
+            The decoded answer.
+
+        Raises:
+            RuntimeError: The worker failed or gave no JSON.
+        """
+        done = subprocess.run(self.command(action, *arguments), stdout=subprocess.PIPE,  # nosec B603
+                              stderr=None if show_progress else subprocess.PIPE, text=True, check=False)
+        if done.returncode != 0:
+            raise RuntimeError((done.stderr or "").strip() or f"the worker failed: {action}")
+        try:
+            return json.loads(done.stdout)
+        except ValueError as exc:
+            raise RuntimeError(f"the worker gave no valid answer to {action}") from exc
 
     def models(self) -> list[dict[str, Any]]:
         """Ask the worker for its installed models.

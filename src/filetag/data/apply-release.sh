@@ -33,7 +33,7 @@
 #     filetag update --list            # only show
 #     filetag update -y                # no questions
 #     filetag update --release-only    # only step 1 (worker hosts)
-#     filetag update --host kirechner  # step 1 also on that worker host
+#     filetag update --host gpu-box  # step 1 also on that worker host
 #     filetag update --resume          # continue a stopped release
 #     filetag update --abandon         # give up a stopped release
 #   options: --downloads DIR (default ~/Downloads),
