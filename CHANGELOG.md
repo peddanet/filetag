@@ -5,6 +5,23 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Patch archives carry their planned version: `filetag-<kind>-<name>-vX.Y.Z.tar.gz`
+  and `version=X.Y.Z` in `patch.info`. `filetag update` lists it, shows it
+  in the question and stops before any change when the release would get
+  another number (another release came first) or name and `patch.info`
+  disagree. Archives without a version (release=none, older deliveries)
+  work as before.
+
+### Changed
+
+- `filetag update` works on its archives in units (dev-conventions v24):
+  numbered list, `=== Archive n/N <file>` before each archive, one line
+  `result: ...` with the duration per archive and
+  `Result: <n> applied, <n> skipped - m:ss total` at the end; archives not
+  confirmed are named.
+
 ## [0.6.0] - 2026-11-30
 
 ### Added
