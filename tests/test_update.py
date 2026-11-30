@@ -219,14 +219,14 @@ def test_analyze_switches_after_the_first_file(tmp_path: Path, capsys: pytest.Ca
     args = ["analyze", str(archive), "--worker", str(worker), "--model", "m"]
     assert Cli(restart=restart).run(args) == 0  # type: ignore[arg-type]
     captured = capsys.readouterr()
-    assert captured.out.count("done:") == 1 and "switching" in captured.err
+    assert captured.out.count("  done in ") == 1 and "switching" in captured.err
     assert restart.executed == 1
     assert (jobs / f"{os.getpid()}.answer").read_text().startswith("switched")
     assert not (jobs / f"{os.getpid()}.job").exists()
     restart = FakeRestart("99.0.0")
     assert Cli(restart=restart).run(args) == 0  # type: ignore[arg-type]
     out = capsys.readouterr().out
-    assert "already analysed" in out and out.count("done:") == 1 and restart.executed == 0
+    assert "already analysed" in out and out.count("  done in ") == 1 and restart.executed == 0
 
 
 def test_cli_update_passes_options_and_reload_reports(tmp_path: Path,
