@@ -5,6 +5,8 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
 ### Added
 
 - `filetag forget --run N`: removes what a mistaken run registered (paths
