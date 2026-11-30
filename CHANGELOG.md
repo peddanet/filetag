@@ -5,6 +5,30 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
+### Added
+
+- `filetag models` gets actions: `show MODEL` (capabilities, family,
+  parameters, quantisation, context length, notes for thinking models and
+  models without vision), `pull MODEL` (download on the worker with
+  progress), `rm MODEL` (after a question `[y/N]`, `-y` without), `ps`
+  (loaded models and their share in GPU memory). `filetag models` alone
+  still lists the installed models.
+- `filetag models bench FILE... [--model M ...]`: the same files with one
+  or more models (default 6 frames, thinking off), one result line per
+  file and a comparison of total time, time per file, described frames,
+  thinking leak and GPU share; nothing is stored in the database.
+- A note when a model sits only partly in GPU memory (`bench`, `ps`), with
+  the hint to `OLLAMA_IGPU_ENABLE=1` for integrated GPUs.
+- Worker actions `ps`, `show`, `pull`, `rm`; arguments to a remote worker
+  are quoted for its shell.
+
+### Changed
+
+- Examples in the documentation and comments use the placeholder host
+  `gpu-box` instead of a real machine name.
+
 ## [0.5.0] - 2026-11-30
 
 ### Added

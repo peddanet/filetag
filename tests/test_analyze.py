@@ -586,10 +586,10 @@ def test_transport(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(RuntimeError, match="invalid host"):
         WorkerTransport("-oProxy").command("job")
     monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
-    assert WorkerTransport("kirechner").command("job")[-1] == "~/.local/bin/filetag-worker job"
+    assert WorkerTransport("gpu-box").command("job")[-1] == "~/.local/bin/filetag-worker job"
     assert WorkerTransport().command("job") == ["/usr/bin/filetag-worker", "job"]
     monkeypatch.setattr("shutil.which", lambda name: None)
-    for host in ("kirechner", "local"):
+    for host in ("gpu-box", "local"):
         with pytest.raises(RuntimeError, match="not installed"):
             WorkerTransport(host).command("job")
 
