@@ -146,6 +146,33 @@ Notes:
 3. *last run* shows id, kind, state (`running`, `done`, `aborted`), start
    and end in UTC.
 
+## Use case: undo a mistaken run
+
+A run that went over the wrong folder (for example the whole home folder)
+leaves many entries without any result. `filetag forget` removes them again.
+
+1. Find the number of the run: `filetag status` shows the last run.
+2. See what would be removed, without changing anything:
+
+   ~~~bash
+   filetag forget --run 2 --dry-run
+   ~~~
+
+   ~~~text
+   Run 2: analyze, aborted, started 2026-11-29T15:31:52+00:00
+     would remove 8624 paths and 6762 files without analysis or tag
+     analyses, tags and the record of the run stay
+   ~~~
+
+3. Remove them: `filetag forget --run 2` asks `[y/N]` (`-y` answers yes),
+   copies the database to `filetag.db.bak-<date>_<time>` next to it, then
+   removes.
+
+What is removed: paths whose last run is this run and whose file has no
+analysis and no tag, then files left without any path. A file that has an
+analysis or a tag is never removed, nor are its paths. Undo: put the backup
+back in place of `filetag.db`. A run that is still running is refused.
+
 ## Use case: analyse a video on a second computer
 
 The controller keeps the archive and the database; the worker only computes.
@@ -185,6 +212,23 @@ instruction says, a frame answered with `FLAGGED` stops the file: nothing is
 stored and the file needs a review by a person.
 
 If a file fails, the run continues with the next file and ends with exit code 1.
+Empty files (0 bytes) are skipped without being sent.
+
+What a run prints:
+
+~~~text
+Analysing 2 file(s) with qwen3-vl:8b on this machine:
+  1  /home/USER/Videos/harbour.mp4
+  2  /home/USER/Videos/market.mp4
+File 1/2: harbour.mp4
+  ... sending file
+  ... frame 1/6
+  ...
+  done in 3 min 12 s: Boats leaving the harbour at dawn
+File 2/2: market.mp4
+  ...
+Result: 2 done, 0 failed, 0 skipped - 6 min 30 s
+~~~
 
 ## Use case: update filetag
 

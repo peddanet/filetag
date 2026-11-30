@@ -6,6 +6,7 @@ import os
 import subprocess  # nosec B404 - runs the shipped update script with an argument list
 import sys
 from collections.abc import Callable, Sequence
+from datetime import datetime
 from importlib import resources
 from typing import Any
 
@@ -33,6 +34,7 @@ class Cli:
         home: Data folder of the installation.
         restart: Restarter used by long jobs for the live update.
         runner: Starts the update script and returns its exit code.
+        ask: Reads the answer to a question (``input``; tests replace it).
         argv: Arguments of the current command line.
     """
 
@@ -54,6 +56,7 @@ class Cli:
         self.home = home or Home()
         self.restart = restart
         self.runner = runner or subprocess.call
+        self.ask: Callable[[str], str] = input
         self.argv: list[str] = []
 
     @staticmethod
@@ -128,11 +131,28 @@ class Cli:
                           help="continue a release that tools/release.sh stopped")
         stop.add_argument("--abandon", action="store_true",
                           help="give up a release that tools/release.sh stopped")
+        Cli._add_maintenance(sub)
+        return parser
+
+    @staticmethod
+    def _add_maintenance(sub: Any) -> None:
+        """Add the sub-commands ``reload`` and ``forget`` to the parser.
+
+        Args:
+            sub: Sub-parser collection of the main parser.
+        """
+        forget = sub.add_parser("forget", help="remove what a run registered, as long as no "
+                                "analysis or tag belongs to it (after a mistaken run)")
+        forget.add_argument("--run", type=int, required=True, metavar="N",
+                            help="number of the run (see filetag status)")
+        forget.add_argument("--dry-run", action="store_true",
+                            help="only show what would be removed")
+        forget.add_argument("-y", "--yes", action="store_true", help="no question")
+        forget.add_argument("--db", default=None, help="database file")
         reload = sub.add_parser("reload", help="ask running jobs to switch to the installed "
                                 "release after their current file")
         reload.add_argument("--wait", type=float, default=0.0, metavar="SECONDS",
                             help="wait this long for the answers of the jobs (default 0)")
-        return parser
 
     def _db_path(self, given: str | None) -> str:
         """Choose the database file.
@@ -189,6 +209,50 @@ class Cli:
         print("last run: " + ("none" if last is None else " ".join(str(v) for v in last)))
         return 0
 
+    def forget(self, args: argparse.Namespace) -> int:
+        """Run the ``forget`` sub-command.
+
+        Shows the run and what would be removed; without ``--dry-run`` it asks
+        (unless ``--yes``), copies the database next to itself and removes.
+
+        Args:
+            args: Parsed arguments.
+
+        Returns:
+            0 removed or nothing to do, 1 refused or not confirmed, 2 unknown run.
+        """
+        path = self._db_path(args.db)
+        with Database(path) as db:
+            info = db.run_info(args.run)
+            if info is None:
+                print(f"filetag: there is no run {args.run} (see filetag status)", file=sys.stderr)
+                return 2
+            paths, files = db.forget_run(args.run, dry_run=True)
+            print(f"Run {info[0]}: {info[1]}, {info[2]}, started {info[3]}")
+            print(f"  would remove {paths} paths and {files} files without analysis or tag")
+            print("  analyses, tags and the record of the run stay")
+            if info[2] == "running":
+                print("filetag: the run is still running - end it first", file=sys.stderr)
+                return 1
+            if args.dry_run or (paths == 0 and files == 0):
+                return 0
+            if not args.yes:
+                try:
+                    answer = self.ask(f"Remove {paths} paths and {files} files of run "
+                                      f"{args.run}? [y/N] ")
+                except EOFError:
+                    answer = ""
+                if answer.strip().lower() not in ("y", "j"):
+                    print("nothing removed")
+                    return 1
+            stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+            backup = f"{path}.bak-{stamp}"
+            db.backup(backup)
+            print(f"backup:  {backup}")
+            removed = db.forget_run(args.run)
+        print(f"removed: {removed[0]} paths, {removed[1]} files")
+        return 0
+
     @staticmethod
     def _progress(event: dict[str, Any]) -> None:
         """Print one progress event of the worker.
@@ -198,9 +262,9 @@ class Cli:
         """
         if event.get("event") in ("frame", "summary"):
             done, total = int(event.get("done", 0)) + 1, event.get("total", "?")
-            print(f"... {event['event']} {done}/{total}", file=sys.stderr, flush=True)
+            print(f"  ... {event['event']} {done}/{total}", file=sys.stderr, flush=True)
         elif event.get("event") == "receive" and event.get("done") == 0:
-            print("... sending file", file=sys.stderr, flush=True)
+            print("  ... sending file", file=sys.stderr, flush=True)
 
     def analyze(self, args: argparse.Namespace) -> int:
         """Run the ``analyze`` sub-command.
@@ -339,7 +403,8 @@ class Cli:
         try:
             handler = {"scan": self.scan, "status": self.status, "analyze": self.analyze,
                        "models": self.models, "show": self.show, "search": self.search,
-                       "update": self.update, "reload": self.reload}.get(args.command)
+                       "update": self.update, "reload": self.reload,
+                       "forget": self.forget}.get(args.command)
             if handler is not None:
                 return handler(args)
             tag = self.tagger.title_tag(args.lang)

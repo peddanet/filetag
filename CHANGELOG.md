@@ -5,6 +5,30 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
+### Added
+
+- `filetag forget --run N`: removes what a mistaken run registered (paths
+  last seen by the run and files left without a path), never anything with
+  an analysis or a tag; `--dry-run` only shows the counts, otherwise it asks
+  `[y/N]` (`-y` answers yes) and first copies the database to
+  `filetag.db.bak-<date>_<time>`.
+
+### Changed
+
+- `filetag analyze` prints for people: a heading with model and machine, the
+  numbered list of files, `File n/N: <name>` before the progress of each
+  file, the duration of each file and a result line with done, failed,
+  skipped and the total time.
+
+### Fixed
+
+- Empty files (0 bytes) are skipped by `filetag analyze` instead of being
+  sent to the worker.
+- "the video duration cannot be read" now carries the last message of
+  ffprobe, for example `moov atom not found`.
+
 ## [0.3.2] - 2026-11-30
 
 ### Fixed

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from pathlib import Path
 from types import TracebackType
 from typing import Any
 
@@ -418,3 +419,67 @@ class Database:
                                  "ORDER BY id DESC LIMIT 1").fetchone()
         return {"schema": self.version(), "files": kinds, "paths": present,
                 "missing": missing, "last_run": last}
+
+    def run_info(self, run_id: int) -> tuple[int, str, str, str] | None:
+        """Read one run.
+
+        Args:
+            run_id: Number of the run.
+
+        Returns:
+            ``(id, kind, status, started)`` or None when there is no such run.
+        """
+        row = self.conn.execute("SELECT id, kind, status, started FROM runs WHERE id = ?",
+                                (run_id,)).fetchone()
+        return None if row is None else (int(row[0]), str(row[1]), str(row[2]), str(row[3]))
+
+    def backup(self, target: str) -> None:
+        """Copy the database consistently (SQLite backup), also while it is open.
+
+        Args:
+            target: File to write; it must not exist.
+
+        Raises:
+            FileExistsError: The target exists already.
+        """
+        if Path(target).exists():
+            raise FileExistsError(f"{target} exists already")
+        with sqlite3.connect(target) as copy:
+            self.conn.backup(copy)
+        copy.close()
+
+    def forget_run(self, run_id: int, dry_run: bool = False) -> tuple[int, int]:
+        """Remove what a run registered, as long as no result belongs to it.
+
+        Paths last seen by the run are removed when their file has neither an
+        analysis nor a tag; then files that have no path left and no result.
+        The run itself stays in the list of runs as a record.
+
+        Args:
+            run_id: Number of the run.
+            dry_run: Only count, change nothing.
+
+        Returns:
+            ``(paths, files)`` removed, or that would be removed.
+        """
+        if dry_run:
+            paths = self.conn.execute(
+                "SELECT count(*) FROM locations WHERE last_run = ? AND file_id NOT IN "
+                "(SELECT file_id FROM analyses UNION SELECT file_id FROM tags)",
+                (run_id,)).fetchone()[0]
+            files = self.conn.execute(
+                "SELECT count(*) FROM files WHERE id NOT IN "
+                "(SELECT file_id FROM analyses UNION SELECT file_id FROM tags) "
+                "AND id NOT IN (SELECT file_id FROM locations WHERE last_run IS NOT ? "
+                "OR file_id IN (SELECT file_id FROM analyses UNION SELECT file_id FROM tags))",
+                (run_id,)).fetchone()[0]
+            return int(paths), int(files)
+        with self.conn:
+            paths = self.conn.execute(
+                "DELETE FROM locations WHERE last_run = ? AND file_id NOT IN "
+                "(SELECT file_id FROM analyses UNION SELECT file_id FROM tags)",
+                (run_id,)).rowcount
+            files = self.conn.execute(
+                "DELETE FROM files WHERE id NOT IN (SELECT file_id FROM locations) AND id NOT IN "
+                "(SELECT file_id FROM analyses UNION SELECT file_id FROM tags)").rowcount
+        return paths, files
