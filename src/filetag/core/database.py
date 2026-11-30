@@ -10,10 +10,11 @@ from typing import Any
 from filetag.core.entry import ScanEntry
 from filetag.protocol import Result
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # Version 1: files, where they lie, runs, tags and the full-text index.
 # Version 2: analysis results and the captions of their frames.
+# Version 3: segments of split recordings with the source of every boundary.
 SCHEMA = """
 CREATE TABLE runs (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -85,8 +86,31 @@ CREATE TABLE captions (
 );
 """
 
+SCHEMA_3 = """
+CREATE TABLE segments (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id       INTEGER NOT NULL REFERENCES runs(id),
+    host         TEXT NOT NULL,
+    video        TEXT NOT NULL,
+    idx          INTEGER NOT NULL,
+    name         TEXT NOT NULL,
+    kind         TEXT NOT NULL,
+    slot         TEXT NOT NULL,
+    speaker      TEXT NOT NULL,
+    title        TEXT NOT NULL,
+    start_s      REAL NOT NULL,
+    end_s        REAL NOT NULL,
+    start_source TEXT NOT NULL,
+    end_source   TEXT NOT NULL,
+    status       TEXT NOT NULL,
+    note         TEXT NOT NULL,
+    stored       TEXT NOT NULL
+);
+CREATE INDEX segments_video ON segments(host, video);
+"""
 
-class Database:
+
+class Database:  # pylint: disable=too-many-public-methods
     """Stores what filetag knows about files; never touches the files.
 
     Rows are never deleted by a scan: a path that disappeared gets a
@@ -160,7 +184,9 @@ class Database:
         if current == 0:
             self.conn.executescript(SCHEMA)
         if current < 2:
-            self.conn.executescript(SCHEMA_2 + f"PRAGMA user_version = {SCHEMA_VERSION};")
+            self.conn.executescript(SCHEMA_2)
+        if current < 3:
+            self.conn.executescript(SCHEMA_3 + f"PRAGMA user_version = {SCHEMA_VERSION};")
 
     def commit(self) -> None:
         """Commit the open transaction."""
@@ -255,6 +281,45 @@ class Database:
                 "INSERT INTO fts (file_id, title, story, transcript, tags) VALUES (?, ?, ?, '', ?)",
                 (file_id, result.title, story, " ".join([*result.tags, *result.watermarks])))
         return analysis
+
+    def add_segments(self, run_id: int, host: str, video: str, rows: list[dict[str, Any]]) -> None:
+        """Record the pieces of one split; older splits of the recording stay as history.
+
+        Args:
+            run_id: Id of the split run.
+            host: Host of the recording.
+            video: Path of the recording on that host.
+            rows: One record per piece: ``name``, ``kind``, ``slot``, ``speaker``,
+                ``title``, ``start``, ``end``, ``start_source``, ``end_source``,
+                ``status``, ``note``, ``stored``.
+        """
+        self.conn.executemany(
+            "INSERT INTO segments (run_id, host, video, idx, name, kind, slot, speaker, title, start_s, end_s,"
+            " start_source, end_source, status, note, stored) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [(run_id, host, video, index, r["name"], r["kind"], r["slot"], r["speaker"], r["title"], r["start"],
+              r["end"], r["start_source"], r["end_source"], r["status"], r["note"], r["stored"])
+             for index, r in enumerate(rows)])
+        self.conn.commit()
+
+    def segments(self, host: str, video: str) -> list[dict[str, Any]]:
+        """Read the pieces of the newest split of a recording.
+
+        Args:
+            host: Host of the recording.
+            video: Path of the recording on that host.
+
+        Returns:
+            The pieces in stream order; empty when it was never split.
+        """
+        row = self.conn.execute("SELECT MAX(run_id) FROM segments WHERE host = ? AND video = ?",
+                                (host, video)).fetchone()
+        if row is None or row[0] is None:
+            return []
+        cur = self.conn.execute(
+            "SELECT name, kind, slot, speaker, title, start_s, end_s, start_source, end_source, status, note,"
+            " stored FROM segments WHERE run_id = ? AND host = ? AND video = ? ORDER BY idx", (row[0], host, video))
+        names = [column[0] for column in cur.description]
+        return [dict(zip(names, values)) for values in cur.fetchall()]
 
     def resolve(self, reference: str) -> str | None:
         """Find a content by path or by the start of its id.

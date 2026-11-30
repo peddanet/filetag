@@ -144,6 +144,30 @@ def plan_csv(talks: list[Talk], prefix: str) -> str:
     return out.getvalue()
 
 
+def boundary_sources(plan: SplitPlan) -> list[tuple[str, str]]:
+    """Name where the start and the end of every piece come from.
+
+    A boundary is the start, end or clip start of a talk (``picture``,
+    ``schedule``, ``sound``, ``hand``), a labelled part (``hand``) or an end
+    of the recording (``stream``).
+
+    Args:
+        plan: The plan.
+
+    Returns:
+        ``(start source, end source)`` per piece.
+    """
+    known: dict[float, str] = {0.0: "stream", round(plan.length, 3): "stream"}
+    for talk in plan.talks:
+        known.setdefault(round(talk.clip, 3), talk.clip_source)
+        for position, _label in talk.parts:
+            known.setdefault(round(position, 3), "hand")
+        known[round(talk.talk, 3)] = talk.start_source
+        known[round(talk.end, 3)] = talk.end_source
+    return [(known.get(round(p.start, 3), "schedule"), known.get(round(p.end, 3), "schedule"))
+            for p in plan.pieces]
+
+
 def plan_json(plan: SplitPlan) -> dict[str, object]:
     """Describe a plan as JSON data (answer of the worker action).
 
@@ -158,8 +182,11 @@ def plan_json(plan: SplitPlan) -> dict[str, object]:
         "talks": [{"slot": t.slot.start, "speaker": t.slot.speaker, "title": t.slot.title,
                    "clip": t.clip, "talk": t.talk, "end": t.end, "anchor": t.anchor, "kind": t.kind,
                    "card_first": t.card_first, "card_last": t.card_last, "status": t.status,
-                   "note": t.note, "parts": [list(p) for p in t.parts], "pre_silent": t.pre_silent}
+                   "note": t.note, "parts": [list(p) for p in t.parts], "pre_silent": t.pre_silent,
+                   "start_source": t.start_source, "end_source": t.end_source, "clip_source": t.clip_source}
                   for t in plan.talks],
         "pieces": [{"start": p.start, "end": p.end, "name": p.name, "title": p.title,
-                    "artist": p.artist, "kind": p.kind} for p in plan.pieces],
+                    "artist": p.artist, "kind": p.kind, "slot": p.slot,
+                    "start_source": source[0], "end_source": source[1]}
+                   for p, source in zip(plan.pieces, boundary_sources(plan))],
     }

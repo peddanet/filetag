@@ -5,6 +5,31 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `filetag split VIDEO --timetable CSV --day DATE --stream-start UTC` splits a
+  recording on the host where it lies (`split.host`, else `analyze.host`):
+  timetable and fixes are read on this machine and sent to
+  `filetag-worker segment --stdin`; the worker's progress is shown, its plan
+  comes back as JSON. `--cut` cuts the pieces there.
+- Rule R5: `--store worker|local|both` (setting `split.store`, `ask` asks in
+  a terminal) decides where the pieces stay. `local` and `both` copy them to
+  this machine (`--local-dir`, setting `split.local_dir`) and compare every
+  copy by SHA-256; `local` then empties the transfer folder on the worker
+  (rule R4). A local file with the same checksum is kept, a different one
+  moves to `geloescht`.
+- Worker action `filetag-worker pieces send|drop FOLDER NAME...`: sends one
+  cut file, or deletes copied files - only names listed in `pieces.csv`,
+  only in a transfer folder made by `segment --transfer`.
+- `filetag-worker segment`: `--stdin` (timetable and fixes as JSON),
+  `--transfer`, `--checksums`; `--workdir` is optional
+  (`<state folder>/split/<name>`); `~` in paths is resolved on the worker.
+- Database schema 3: table `segments`, one row per piece with the source of
+  both boundaries (`picture`, `schedule`, `sound`, `hand`, `stream`), status,
+  note and where the file is kept; schema 2 is migrated in place.
+- Settings `split.host`, `split.model`, `split.tz`, `split.store`,
+  `split.local_dir`.
+
 ## [0.8.0] - 2026-11-30
 
 ### Added

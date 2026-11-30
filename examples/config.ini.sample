@@ -24,3 +24,24 @@ think_every = 6
 
 # Upper limit of frames per file; 0 = no limit (default 0).
 max_frames = 0
+
+[split]
+# Host of the recordings: "filetag split" plans and cuts there, the
+# recording is not copied (empty = the value of analyze.host).
+host =
+
+# Vision model that reads the announcement cards (empty = analyze.model).
+# Verified on 31 talks: qwen3.8:27b.
+model =
+
+# Time zone of the timetables (default Europe/Berlin).
+tz = Europe/Berlin
+
+# Where cut pieces stay (default ask): "worker" on the host of the
+# recording, "local" copied to this machine and removed from the worker,
+# "both" copied and kept on the worker. Copies are checked by SHA-256.
+store = ask
+
+# Folder on this machine for local copies; one subfolder per recording
+# (default ~/Videos/filetag-split).
+local_dir = ~/Videos/filetag-split
