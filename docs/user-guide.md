@@ -224,11 +224,18 @@ File 1/2: harbour.mp4
   ... sending file
   ... frame 1/6
   ...
-  done in 3 min 12 s: Boats leaving the harbour at dawn
+  done in 3 min 12 s (6 of 6 frames): Boats leaving the harbour at dawn
 File 2/2: market.mp4
   ...
 Result: 2 done, 0 failed, 0 skipped - 6 min 30 s
 ~~~
+
+*(4 of 6 frames)* means two frames got no usable description and were left
+out. A line `note: <model> thought on N frame(s) although thinking was off`
+means the model is a *thinking* variant that always thinks: it spends the
+answer budget of a frame on thinking, frames get lost and the run is slow.
+Use a variant without thinking, for example `qwen3-vl:8b-instruct` instead
+of `qwen3-vl:8b` (which is the thinking variant in the Ollama library).
 
 ## Use case: update filetag
 
