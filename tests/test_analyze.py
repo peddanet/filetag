@@ -875,6 +875,6 @@ def test_database_migrates_schema_one(tmp_path: Path) -> None:
     conn.executescript(SCHEMA + "PRAGMA user_version = 1;")
     conn.close()
     with Database(str(path)) as db:
-        assert db.version() == 2 and db.resolve("nothing") is None
+        assert db.version() == 3 and db.resolve("nothing") is None
         assert db.latest_analysis("x") is None
     assert os.path.exists(path)

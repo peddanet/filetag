@@ -169,6 +169,7 @@ def _starts(talks: list[Talk], quiet: _Quiet, length: float, log: Callable[[str]
                 break
         if parts:
             talk.talk = max(lo, parts[-1][1] - s.intro_sound)
+            talk.start_source = "sound"
             log(f"{talk.slot.start} start by sound {hms(talk.talk)} "
                 f"(picture {hms(base)}, {talk.talk - base:+.0f} s, {gap:.0f} dB)")
             if gap < s.gaps[0] or base - talk.talk > s.listen_back:
@@ -208,6 +209,7 @@ def by_sound(talks: list[Talk], levels: Levels, length: float, scheduled_end: Ca
             # last one before the next talk is the changeover
             pick = parts[0] if need >= s.end_silence else parts[-1]
             this.end = pick[0] + s.intro_sound
+            this.end_source = "sound"
             log(f"{this.slot.start} end by sound {hms(this.end)} ({gap:.0f} dB, {need:.0f} s pause)")
             if gap < s.gaps[0] or need < s.end_silence:
                 _note(this, f"end at {gap:.0f} dB/{need:.0f} s")
@@ -218,10 +220,13 @@ def by_sound(talks: list[Talk], levels: Levels, length: float, scheduled_end: Ca
         if joined and nxt is not None and "no silence before talk" in nxt.note \
                 and 0 < nxt.talk - this.end <= s.min_talk:
             nxt.talk = this.end            # the changeover is the pause that ended the talk
+            nxt.start_source = this.end_source
             nxt.note = nxt.note.replace("no silence before talk", "start = end of previous talk")
             log(f"{nxt.slot.start} start set to end of previous talk {hms(nxt.talk)}")
         if nxt is not None:
             nxt.clip = min(nxt.talk, max(this.end, nxt.clip if not joined else this.end))
+            nxt.clip_source = this.end_source if nxt.clip == this.end else \
+                nxt.start_source if nxt.clip == nxt.talk else nxt.clip_source
 
 
 def is_silent(values: list[float], settings: SoundSettings | None = None) -> bool:

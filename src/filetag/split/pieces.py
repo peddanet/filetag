@@ -47,6 +47,9 @@ class Talk:  # pylint: disable=too-many-instance-attributes
         evidence: Timetable words found in the anchor frame.
         card_first: First second of the announcement card, -1 without card.
         card_last: Last second of the announcement card, -1 without card.
+        start_source: Where the talk start comes from: ``picture``, ``schedule``, ``sound``, ``hand``.
+        end_source: Where the talk end comes from (same values).
+        clip_source: Where the clip start comes from (same values).
     """
 
     slot: Slot
@@ -66,6 +69,9 @@ class Talk:  # pylint: disable=too-many-instance-attributes
     evidence: str = ""
     card_first: float = -1.0
     card_last: float = -1.0
+    start_source: str = "schedule"
+    end_source: str = "schedule"
+    clip_source: str = "schedule"
 
     @property
     def status(self) -> str:
@@ -88,6 +94,7 @@ class Piece:
         title: Title metadata.
         artist: Artist metadata (speakers).
         kind: ``filler``, ``part`` or ``talk``.
+        slot: Scheduled start (``HH:MM``) of the talk the piece belongs to; empty for fillers.
     """
 
     start: float
@@ -96,6 +103,7 @@ class Piece:
     title: str
     artist: str
     kind: str
+    slot: str = ""
 
 
 def safe(text: str, limit: int = 60) -> str:
@@ -222,10 +230,11 @@ def plan_pieces(talks: list[Talk], length: float, clock_of: Callable[[float], st
                 stop = bounds[k + 1][0] if k + 1 < len(bounds) else talk.talk
                 if stop > pos:
                     raw.append(Piece(pos, stop, f"{stem}_{{tag}}-{label}.mp4",
-                                     f"{label}: {talk.slot.title}", talk.slot.speaker, "part"))
+                                     f"{label}: {talk.slot.title}", talk.slot.speaker, "part",
+                                     talk.slot.start))
         start = max(cursor, talk.talk)
         raw.append(Piece(start, max(start, talk.end), f"{stem}_1-Vortrag.mp4", talk.slot.title,
-                         talk.slot.speaker, "talk"))
+                         talk.slot.speaker, "talk", talk.slot.start))
         cursor = max(start, talk.end)
     filler(cursor, length, "Streamende")
     return _label_parts(_absorb_short(raw, min_piece))

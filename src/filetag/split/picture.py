@@ -488,6 +488,7 @@ class _Search:  # pylint: disable=too-few-public-methods
         first = check.first(first, earliest)
         talk.card_first, talk.card_last = first, last
         talk.talk = max(0.0, last - s.intro)
+        talk.start_source = talk.clip_source = "picture"
         if not closed:
             _note(talk, "card end not found")
         elif last - first < s.min_card:
@@ -514,6 +515,7 @@ class _Search:  # pylint: disable=too-few-public-methods
             self.card(talk, floor, centre)
         else:
             talk.talk = max(0.0, talk.anchor - s.lead)
+            talk.start_source = talk.clip_source = "picture"
         if talk.kind != "announcement" and not set(talk.slot.names()) & set(talk.evidence.split()):
             _note(talk, "anchor by title words only")
         if abs(talk.talk - talk.expected) > s.max_shift:
@@ -569,6 +571,7 @@ class _Search:  # pylint: disable=too-few-public-methods
             scheduled = self.clock.position(this.slot.end) + max(0.0, this.delay) + s.tail
             if nxt is not None and not this.break_after:
                 this.end = nxt.clip
+                this.end_source = nxt.clip_source
             else:
                 this.end = min(self.length, scheduled, nxt.clip if nxt else self.length)
             this.end = max(this.end, this.talk + 60)
