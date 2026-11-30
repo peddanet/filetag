@@ -5,6 +5,8 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+
 ### Added
 
 - `filetag split VIDEO --timetable CSV --day DATE --stream-start UTC` splits a
