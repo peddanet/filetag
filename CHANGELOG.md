@@ -5,8 +5,25 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Settings file `~/.config/filetag/filetag.ini` with the defaults of
+  `filetag analyze` and `filetag models` (`analyze.host`, `analyze.model`,
+  `analyze.interval`, `analyze.think_every`, `analyze.max_frames`); an
+  option on the command line wins over the file. The commented template is
+  shipped as `filetag/data/filetag.ini`, the sample as
+  `examples/config.ini.sample`.
+- `filetag config` (`show`, `path`, `init`, `set <section>.<key> <value>`):
+  lists every setting with value and source, writes the template with mode
+  600, changes one value and keeps the comments.
+- Before the first file `filetag analyze` asks the worker for the model and
+  notes a missing model, a worker without model list and a thinking model
+  used with thinking off (prefer an `-instruct` tag).
+
 ### Changed
 
+- The default model is `qwen3-vl:8b-instruct` (was `qwen3.8:27b`), on the
+  controller and in the worker; set `analyze.model` for another one.
 - `filetag analyze` prints in the look of the dev-conventions bundle v24
   ("work in units"): a title block with the list of files and their sizes,
   `▶ File n/N <name>` before the progress of each file, one result line

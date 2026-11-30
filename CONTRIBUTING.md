@@ -28,6 +28,7 @@ git config user.name peddanet && git config user.email 2825623+peddanet@users.no
 | `~/.config/filetag/privacy/denylist.txt` (mode 600) | the developer | `examples/privacy/denylist.sample.txt` | privacy gate: terms that must never enter the repository; without it the gate fails |
 | `~/.config/filetag/privacy/allowlist.txt` (mode 600) | the developer | `examples/privacy/allowlist.sample.txt` | privacy gate: phrases in which a term is allowed; an address alone on a line is accepted as git identity |
 | `~/.config/dev-conventions/release.conf` or `~/.config/filetag/release.conf` | the developer, optional | `examples/release.conf.sample` | answers given in advance for `tools/release.sh` and `tools/check.sh` |
+| `~/.config/filetag/filetag.ini` (mode 600) | `filetag config init` / `config set`, or the developer | `examples/config.ini.sample` (equal to the shipped template `src/filetag/data/filetag.ini`, kept in step by a test) | defaults of `analyze` and `models` (host, model, frame options) |
 | `.venv/` in the clone | `pip install -e '.[dev]'` | - (ignored by git) | development venv, activated by `tools/check.sh` itself |
 | `.git/checked-gates`, `.git/release-state` | `tools/check.sh`, `tools/release.sh` | - | gate cache per tree, resume state of a release |
 

@@ -21,9 +21,8 @@ from filetag.core.output import Look, wants_colour
 from filetag.core.runcontrol import RunControl, request_reload
 from filetag.core.scanner import Scanner
 from filetag.core.selfrestart import SelfRestart
-from filetag.core.transport import LOCAL, WorkerTransport
-
-DEFAULT_MODEL = "qwen3.8:27b"
+from filetag.core.settings import KEYS, Settings
+from filetag.core.transport import WorkerTransport
 
 
 class Cli:
@@ -89,16 +88,17 @@ class Cli:
         status.add_argument("--db", default=None, help="database file")
         analyze = sub.add_parser("analyze", help="describe video files with an AI model")
         analyze.add_argument("paths", nargs="+", help="video files or folders; only read")
-        analyze.add_argument("--host", default=LOCAL,
-                             help="SSH destination of the worker; default: this machine")
+        analyze.add_argument("--host", default=None,
+                             help="SSH destination of the worker; default: analyze.host of the settings")
         analyze.add_argument("--worker", default=None, help="worker program on that host")
-        analyze.add_argument("--model", default=DEFAULT_MODEL, help="model name")
-        analyze.add_argument("--interval", type=float, default=5.0,
-                             help="seconds between frames (default 5)")
-        analyze.add_argument("--think-every", type=int, default=6, metavar="N",
-                             help="every N-th frame with thinking; 0 never, 1 always (default 6)")
-        analyze.add_argument("--max-frames", type=int, default=0,
-                             help="upper frame limit per file; 0 means none")
+        analyze.add_argument("--model", default=None, help="model name; default: analyze.model")
+        analyze.add_argument("--interval", type=float, default=None,
+                             help="seconds between frames; default: analyze.interval (5)")
+        analyze.add_argument("--think-every", type=int, default=None, metavar="N",
+                             help="every N-th frame with thinking; 0 never, 1 always; "
+                                  "default: analyze.think_every (6)")
+        analyze.add_argument("--max-frames", type=int, default=None,
+                             help="upper frame limit per file; 0 means none; default: analyze.max_frames (0)")
         analyze.add_argument("--prompt", default=None, help="file with the frame instruction")
         analyze.add_argument("--summary-prompt", default=None,
                              help="file with the summary instruction")
@@ -106,8 +106,10 @@ class Cli:
                              help="analyse again although a result of this model exists")
         analyze.add_argument("--db", default=None, help="database file")
         models = sub.add_parser("models", help="list the models of a worker")
-        models.add_argument("--host", default=LOCAL, help="SSH destination; default: this machine")
+        models.add_argument("--host", default=None,
+                            help="SSH destination; default: analyze.host of the settings")
         models.add_argument("--worker", default=None, help="worker program on that host")
+        Cli._config_parser(sub)
         show = sub.add_parser("show", help="show the newest analysis of a file")
         show.add_argument("file", help="path or start of the file id")
         show.add_argument("--captions", action="store_true", help="also print the frame texts")
@@ -154,6 +156,20 @@ class Cli:
                                 "release after their current file")
         reload.add_argument("--wait", type=float, default=0.0, metavar="SECONDS",
                             help="wait this long for the answers of the jobs (default 0)")
+
+    @staticmethod
+    def _config_parser(sub: Any) -> None:
+        """Add the ``config`` sub-command.
+
+        Args:
+            sub: Sub-parsers of the main parser.
+        """
+        config = sub.add_parser("config", help="show or change the settings file")
+        config.add_argument("action", nargs="?", default="show", choices=("show", "path", "init", "set"),
+                            help="show (default): every setting, its value and source; path: the "
+                                 "file; init: write the commented template; set KEY VALUE: change one")
+        config.add_argument("key", nargs="?", default=None, help="for set: <section>.<key>")
+        config.add_argument("value", nargs="?", default=None, help="for set: the new value")
 
     def _db_path(self, given: str | None) -> str:
         """Choose the database file.
@@ -291,7 +307,14 @@ class Cli:
             0 when all files are done, otherwise 1.
         """
         prompts = load_prompts(self.home, args.prompt, args.summary_prompt)
-        request = AnalysisRequest(args.model, args.interval, args.think_every, args.max_frames,
+        settings = Settings(self.home.settings)
+        given = {"analyze.host": args.host, "analyze.model": args.model,
+                 "analyze.interval": args.interval, "analyze.think_every": args.think_every,
+                 "analyze.max_frames": args.max_frames}
+        value = {key: settings.get(key) if option is None else option for key, option in given.items()}
+        args.host = value["analyze.host"]
+        request = AnalysisRequest(str(value["analyze.model"]), float(str(value["analyze.interval"])),
+                                  int(str(value["analyze.think_every"])), int(str(value["analyze.max_frames"])),
                                   args.force, prompts)
         control = RunControl(self.home.ensure(), "analyze", self.argv,
                              self.restart or SelfRestart(self.argv))
@@ -309,8 +332,7 @@ class Cli:
             control.switch()
         return code
 
-    @staticmethod
-    def models(args: argparse.Namespace) -> int:
+    def models(self, args: argparse.Namespace) -> int:
         """Run the ``models`` sub-command.
 
         Args:
@@ -319,10 +341,42 @@ class Cli:
         Returns:
             0.
         """
-        for item in WorkerTransport(args.host, args.worker).models():
+        host = args.host or str(Settings(self.home.settings).get("analyze.host"))
+        for item in WorkerTransport(host, args.worker).models():
             features = ",".join(item.get("capabilities", []))
             print(f"{item.get('name', ''):<28} {item.get('size', 0) / 1e9:6.1f} GB  "
                   f"{item.get('id', ''):<12}  {features}")
+        return 0
+
+    def config(self, args: argparse.Namespace) -> int:
+        """Run the ``config`` sub-command.
+
+        Args:
+            args: Parsed arguments.
+
+        Returns:
+            0, or 2 when ``set`` lacks its key or value.
+        """
+        settings = Settings(self.home.settings)
+        path = self.home.settings
+        if args.action == "path":
+            print(path)
+        elif args.action == "init":
+            written = settings.init()
+            print(f"{'written' if written else 'exists, left unchanged'}: {path}")
+        elif args.action == "set":
+            if args.key is None or args.value is None:
+                print("filetag: config set needs a key and a value, e.g. "
+                      "filetag config set analyze.host gpu-box", file=sys.stderr)
+                return 2
+            old = settings.set(args.key, args.value)
+            print(f"{args.key}: {old} -> {args.value}  ({path})")
+        else:
+            state = "" if path.is_file() else "  (not there; built-in defaults; create it with: filetag config init)"
+            print(f"settings: {path}{state}")
+            for key in KEYS:
+                value = settings.get(key.dotted)
+                print(f"  {key.dotted:<22} {value!s:<24} {settings.source[key.dotted]:<8} {key.help}")
         return 0
 
     def show(self, args: argparse.Namespace) -> int:
@@ -419,7 +473,7 @@ class Cli:
             handler = {"scan": self.scan, "status": self.status, "analyze": self.analyze,
                        "models": self.models, "show": self.show, "search": self.search,
                        "update": self.update, "reload": self.reload,
-                       "forget": self.forget}.get(args.command)
+                       "forget": self.forget, "config": self.config}.get(args.command)
             if handler is not None:
                 return handler(args)
             tag = self.tagger.title_tag(args.lang)

@@ -224,7 +224,7 @@ def test_analyzer_mixed_thinking(tmp_path: Path) -> None:
     assert thinks == [True, False, True]
     assert result.title == "A walk" and result.tags == ["walk"]
     assert result.watermarks == ["site.example"] and result.stats["captions"] == 3
-    assert result.model == "ollama/qwen3.8:27b" and result.captions[0].seconds == 2.0
+    assert result.model == "ollama/qwen3-vl:8b-instruct" and result.captions[0].seconds == 2.0
 
 
 def test_analyzer_handles_poor_answers(tmp_path: Path) -> None:

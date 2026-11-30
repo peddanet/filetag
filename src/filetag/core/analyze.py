@@ -281,6 +281,28 @@ class AnalysisRun:  # pylint: disable=too-many-instance-attributes
         for failure in self.failures:
             self.report(look.info(f"failed: {failure}"))
 
+    def preflight(self) -> None:
+        """Ask the worker for the model before the first file and print hints.
+
+        A thinking model used with thinking off (``think_every`` not 1) still
+        thinks on many frames; the run would lose frames and be slow. A model
+        that is not installed would fail on every file. The run goes on in
+        both cases; the hints say what to change.
+        """
+        try:
+            models = {str(item.get("name", "")): item for item in self.transport.models()}
+        except RuntimeError as exc:
+            self.report(self.look.note(f"the worker gives no model list ({exc})"))
+            return
+        model = models.get(self.request.model)
+        if model is None:
+            self.report(self.look.note(f"the model {self.request.model} is not installed on the worker; "
+                                       "see: filetag models"))
+        elif "thinking" in model.get("capabilities", []) and self.request.think_every != 1:
+            self.report(self.look.note(f"{self.request.model} is a thinking model; it thinks even when "
+                                       "thinking is off, which loses frames and is slow - prefer a "
+                                       "variant without thinking (for example an -instruct tag)"))
+
     def backend_problem(self) -> str | None:
         """Check that the worker answers and has the requested model.
 
@@ -321,6 +343,7 @@ class AnalysisRun:  # pylint: disable=too-many-instance-attributes
         for number, path in enumerate(videos, 1):
             self.report(look.info(f"{number:>{width}}  {path}  {look.dim}{size_text(os.path.getsize(path))}"
                                   f"{look.reset}"))
+        self.preflight()
         run_id = self.db.start_run("analyze", socket.gethostname(), None, self.clock())
         self.db.describe_run(run_id, f"worker:{self.transport.host}", self.request.model)
         failed = 0

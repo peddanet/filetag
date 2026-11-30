@@ -49,7 +49,7 @@ More: `docs/developer.md`.
 
 ## Folders
 
-XDG layout: settings and private prompts in `~/.config/filetag/`, the
+XDG layout: settings (`filetag.ini`, see `filetag config`) and private prompts in `~/.config/filetag/`, the
 database in `~/.local/state/filetag/`, the installed release in
 `~/.local/share/filetag/venv/`, the commands in `~/.local/bin/`. Details
 and the one-time move from older versions: `docs/user-guide.md`, chapter
