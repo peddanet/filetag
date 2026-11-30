@@ -5,6 +5,40 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-30
+
+### Added
+
+- Settings file `~/.config/filetag/filetag.ini` with the defaults of
+  `filetag analyze` and `filetag models` (`analyze.host`, `analyze.model`,
+  `analyze.interval`, `analyze.think_every`, `analyze.max_frames`); an
+  option on the command line wins over the file. The commented template is
+  shipped as `filetag/data/filetag.ini`, the sample as
+  `examples/config.ini.sample`.
+- `filetag config` (`show`, `path`, `init`, `set <section>.<key> <value>`):
+  lists every setting with value and source, writes the template with mode
+  600, changes one value and keeps the comments.
+- Before the first file `filetag analyze` asks the worker for the model and
+  notes a missing model, a worker without model list and a thinking model
+  used with thinking off (prefer an `-instruct` tag).
+
+### Changed
+
+- The default model is `qwen3-vl:8b-instruct` (was `qwen3.8:27b`), on the
+  controller and in the worker; set `analyze.model` for another one.
+- `filetag analyze` prints in the look of the dev-conventions bundle v24
+  ("work in units"): a title block with the list of files and their sizes,
+  `▶ File n/N <name>` before the progress of each file, one result line
+  `✔ PASS done: <title>` / `✘ FAIL failed: <cause>` / `– SKIP skipped: <why>`
+  with the duration on the right, and a result block with the counts, the
+  total time as clock reading (`15:40 total`) and every failed file with its
+  cause. Colours in a terminal or with `FORCE_COLOR`, never with `NO_COLOR`;
+  plain text in pipes and log files.
+- CONTRIBUTING follows bundle v24: one owner per feature branch, rebase
+  instead of merging `develop`, `--force-with-lease` only on the own feature
+  branch, `git pull --ff-only` on `main`/`develop`, the GitHub settings for
+  merge commits.
+
 ## [0.4.1] - 2026-11-30
 
 ### Fixed

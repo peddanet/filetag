@@ -1,7 +1,7 @@
 # Contributing
 
 filetag follows the engineering conventions of the dev-conventions bundle
-v23 (repository `peddanet/dev-conventions`, tag `v23`). The bundle files in
+v24 (repository `peddanet/dev-conventions`, tag `v24`). The bundle files in
 `tools/` and `tests/` that are listed in `tools/bundle.sha256` are copied
 byte for byte and never edited here; check them with
 `sha256sum -c tools/bundle.sha256`.
@@ -28,6 +28,7 @@ git config user.name peddanet && git config user.email 2825623+peddanet@users.no
 | `~/.config/filetag/privacy/denylist.txt` (mode 600) | the developer | `examples/privacy/denylist.sample.txt` | privacy gate: terms that must never enter the repository; without it the gate fails |
 | `~/.config/filetag/privacy/allowlist.txt` (mode 600) | the developer | `examples/privacy/allowlist.sample.txt` | privacy gate: phrases in which a term is allowed; an address alone on a line is accepted as git identity |
 | `~/.config/dev-conventions/release.conf` or `~/.config/filetag/release.conf` | the developer, optional | `examples/release.conf.sample` | answers given in advance for `tools/release.sh` and `tools/check.sh` |
+| `~/.config/filetag/filetag.ini` (mode 600) | `filetag config init` / `config set`, or the developer | `examples/config.ini.sample` (equal to the shipped template `src/filetag/data/filetag.ini`, kept in step by a test) | defaults of `analyze` and `models` (host, model, frame options) |
 | `.venv/` in the clone | `pip install -e '.[dev]'` | - (ignored by git) | development venv, activated by `tools/check.sh` itself |
 | `.git/checked-gates`, `.git/release-state` | `tools/check.sh`, `tools/release.sh` | - | gate cache per tree, resume state of a release |
 
@@ -53,14 +54,39 @@ user guide, chapter "Folders".
 | `hotfix/<name>` | `main` | `main` + `develop` | urgent fix of the released version, always a patch |
 
 No manual commits on `main` or `develop`: they change only through
-`tools/release.sh`. After every release `main`, `develop` and the tag are
+`tools/release.sh`. On `main` and `develop` only `git pull --ff-only`; never
+a merging pull (it would make a foxtrot merge: the local commit becomes the
+first parent and the server's features drop out of
+`git log --first-parent`). An own commit that was not published after a
+refused push is brought onto the server state with `git pull --rebase`.
+
+Feature branches:
+
+- Every feature branch has one owner, who alone pushes to it.
+- The owner keeps it current by rebase, never by merging `develop` into it
+  (on GitHub only "Update with rebase"):
+  `git fetch origin && git rebase origin/develop`, once more before the
+  pull request.
+- After a rebase the owner pushes with `git push --force-with-lease`, and
+  only to his own feature branch; never a forced push to `main` or
+  `develop`.
+- An outdated pull request is not merged: rebase, push, the same pull
+  request runs its checks again. Reviews only on pull requests into
+  `develop`.
+
+Integration per transition: feature -> `develop` merge commit (`--no-ff`)
+after the rebase; `develop` -> `main` merge commit `filetag X.Y.Z: <message>`
+and tag, only through `tools/release.sh`; `main` -> `develop` after a
+release fast-forward. Never squash, never "rebase and merge". After every release `main`, `develop` and the tag are
 bit-identical (`tools/same-code.sh main develop vX.Y.Z`). The pre-push hook
 runs all gates; never bypass it with `--no-verify`.
 
 GitHub settings (by hand): classic protection of `main` and `develop`
 without "Require a pull request", required checks `gates (3.12)` and
 `gates (3.14)` with source GitHub Actions, `enforce_admins` on, no force
-push, no deletion.
+push, no deletion, "Require linear history" off, "Require branches to be up
+to date before merging" on. Repository settings, "Pull Requests": "Allow
+merge commits" on, "Allow squash merging" off, "Allow rebase merging" off.
 
 ## Quality gates (`tools/check.sh`)
 

@@ -1,0 +1,26 @@
+# filetag settings - ~/.config/filetag/filetag.ini (mode 600)
+#
+# Created by "filetag config init"; change a value with
+# "filetag config set <section>.<key> <value>" or in an editor.
+# An option on the command line wins over this file; a key left out here
+# takes the built-in default shown in the comment.
+
+[analyze]
+# SSH destination of the worker; "local" = this machine (default local).
+# Example: a GPU machine reached as "gpu-box" in ~/.ssh/config
+host = local
+
+# Ollama model for the frames (default qwen3-vl:8b-instruct). Prefer a
+# variant without thinking: a thinking variant (qwen3-vl:8b in the Ollama
+# library) thinks even when thinking is off, loses frames and is slow.
+model = qwen3-vl:8b-instruct
+
+# Seconds between two frames (default 5).
+interval = 5
+
+# Every N-th frame with thinking; 0 never, 1 always (default 6). Only used
+# when the model can think.
+think_every = 6
+
+# Upper limit of frames per file; 0 = no limit (default 0).
+max_frames = 0
