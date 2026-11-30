@@ -5,6 +5,21 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `filetag analyze` prints in the look of the dev-conventions bundle v24
+  ("work in units"): a title block with the list of files and their sizes,
+  `▶ File n/N <name>` before the progress of each file, one result line
+  `✔ PASS done: <title>` / `✘ FAIL failed: <cause>` / `– SKIP skipped: <why>`
+  with the duration on the right, and a result block with the counts, the
+  total time as clock reading (`15:40 total`) and every failed file with its
+  cause. Colours in a terminal or with `FORCE_COLOR`, never with `NO_COLOR`;
+  plain text in pipes and log files.
+- CONTRIBUTING follows bundle v24: one owner per feature branch, rebase
+  instead of merging `develop`, `--force-with-lease` only on the own feature
+  branch, `git pull --ff-only` on `main`/`develop`, the GitHub settings for
+  merge commits.
+
 ## [0.4.1] - 2026-11-30
 
 ### Fixed

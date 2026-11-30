@@ -2,7 +2,8 @@
 
 The two plugins come from the dev-conventions bundle and live in ``tools/``.
 Every test runs with its own home directory and XDG folders, so no test can
-read or move files of the real installation (database, prompts, privacy lists).
+read or move files of the real installation (database, prompts, privacy lists),
+and without colour codes (``NO_COLOR``), whatever the CI sets.
 """
 import sys
 from pathlib import Path
@@ -30,4 +31,6 @@ def isolated_home(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.
                       ("XDG_DATA_HOME", ".local/share"), ("XDG_CACHE_HOME", ".cache")):
         monkeypatch.setenv(name, str(home / sub))
     monkeypatch.delenv("FILETAG_HOME", raising=False)
+    monkeypatch.delenv("FORCE_COLOR", raising=False)  # CI sets it; tests compare plain text
+    monkeypatch.setenv("NO_COLOR", "1")
     return home

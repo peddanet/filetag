@@ -15,11 +15,12 @@ from typing import Any
 
 import pytest
 
-from filetag.core.analyze import (AnalysisRequest, AnalysisRun, duration_text, full_hash,
-                                  load_prompts)
+from filetag.core.analyze import (AnalysisRequest, AnalysisRun, full_hash,
+                                  load_prompts, size_text)
 from filetag.core.cli import Cli
 from filetag.core.database import SCHEMA, Database
 from filetag.core.home import Home
+from filetag.core.output import Look, clock_text, visible, wants_colour
 from filetag.core.transport import WorkerTransport
 from filetag.protocol import Caption, Job, ProtocolError, Result
 from filetag.worker.analysis import (Analyzer, Settings, confirmed_marks, generic_title,
@@ -628,7 +629,7 @@ def test_cli_analyze_show_search_models(tmp_path: Path, capsys: pytest.CaptureFi
     args = ["analyze", str(archive), "--worker", worker, "--model", "m"]
     assert Cli().run(args) == 0
     out = capsys.readouterr().out
-    assert "File 1/1: clip.mp4" in out and "  done in " in out and "Result: 1 done" in out
+    assert "▶ File 1/1 clip.mp4" in out and "✔ PASS  done: " in out and "Result: 1 done" in out
     assert Cli().run(args) == 0
     assert "already analysed" in capsys.readouterr().out
     assert Cli().run([*args, "--force"]) == 0
@@ -669,10 +670,13 @@ print(json.dumps({"protocol": 1, "job_id": job["job_id"], "status": "error", "er
                           lambda event: None, lines.append, clock=lambda: "now")
         assert run.run([str(text), str(video)]) == 1
         assert db.status()["last_run"][2] == "done"
-    assert lines[0].startswith("Analysing 2 file(s) with m on this machine:")
-    assert "File 1/2: note.txt" in lines and "  skipped, not a video" in lines
-    assert any(line.startswith("  failed after ") and line.endswith(": nope") for line in lines)
-    assert lines[-1].startswith("Result: 0 done, 1 failed, 1 skipped - ")
+    assert lines[0].startswith("\n══ Analysing 2 file(s) with m on this machine ══")
+    assert "\n▶ File 1/2 note.txt" in lines
+    assert any(line.startswith("  – SKIP  skipped: not a video") for line in lines)
+    assert any(line.startswith("  ✘ FAIL  failed: nope") for line in lines)
+    assert lines[-3].startswith("\n══ Result  FAILED  1 of 2 file(s) failed")
+    assert lines[-2].startswith("  Result: 0 done, 1 failed, 1 skipped - 0:0")
+    assert lines[-1] == "  failed: v.mkv (nope)"
 
 
 def test_run_stops_after_the_same_error_three_times(tmp_path: Path) -> None:
@@ -701,9 +705,9 @@ print(json.dumps({{"protocol": 1, "job_id": job["job_id"], "status": "error", "e
         assert run.run(videos) == 1
         assert db.status()["last_run"][2] == "aborted"
     assert calls.read_text(encoding="utf-8").count("job") == 4
-    stop = [line for line in lines if line.startswith("stopped:")]
-    assert stop[0].startswith("stopped: 3 files in a row failed with the same error (down)")
-    assert "gives no model list" in stop[0] and lines[-1].endswith("(run aborted)")
+    stop = [line for line in lines if line.startswith("  ! stopped:")]
+    assert stop[0].startswith("  ! stopped: 3 files in a row failed with the same error (down)")
+    assert "gives no model list" in stop[0] and any(line.endswith("(run aborted)") for line in lines)
 
 
 @pytest.mark.parametrize("listed, stops", [("m", False), ("other", True)])
@@ -735,23 +739,66 @@ print(json.dumps({{"protocol": 1, "job_id": job["job_id"], "status": "error",
                           lambda event: None, lines.append, clock=lambda: "now")
         assert run.run(videos) == 1
         assert db.status()["last_run"][2] == ("aborted" if stops else "done")
-    failed = [line for line in lines if line.startswith("  failed after ")]
+    failed = [line for line in lines if line.startswith("  ✘ FAIL  failed: ")]
     if stops:
-        assert len(failed) == 3 and "model m is not installed" in lines[-2]
+        assert len(failed) == 3 and "model m is not installed" in lines[-6]
+        assert "Result  FAILED  run aborted" in lines[-5] and "(run aborted)" in lines[-4]
     else:
-        assert len(failed) == 4 and any(line.startswith("note: 3 files") for line in lines)
+        assert len(failed) == 4 and any(line.startswith("  ! 3 files") for line in lines)
 
 
-@pytest.mark.parametrize("seconds, text", [(42.4, "42 s"), (192, "3 min 12 s"),
-                                           (3900, "1 h 05 min")])
-def test_duration_text(seconds: float, text: str) -> None:
-    """Durations are written for people.
+@pytest.mark.parametrize("seconds, text", [(4.4, "0:04"), (192, "3:12"), (940, "15:40"),
+                                           (3723, "1:02:03"), (-1, "0:00")])
+def test_clock_text(seconds: float, text: str) -> None:
+    """Durations are written as a clock reading, as in the bundle template.
 
     Args:
         seconds: Duration.
         text: Expected text.
     """
-    assert duration_text(seconds) == text
+    assert clock_text(seconds) == text
+
+
+@pytest.mark.parametrize("size, text", [(0, "0 bytes"), (1023, "1023 bytes"), (2048, "2.0 KiB"),
+                                        (92_379_545, "88.1 MiB"), (5 * 1024 ** 4, "5120.0 GiB")])
+def test_size_text(size: int, text: str) -> None:
+    """Sizes in the list of files are written for people.
+
+    Args:
+        size: Size in bytes.
+        text: Expected text.
+    """
+    assert size_text(size) == text
+
+
+def test_look_colours_follow_no_color_and_force_color(capsys: pytest.CaptureFixture[str]) -> None:
+    """NO_COLOR wins over FORCE_COLOR; a terminal gets colours, a pipe plain text.
+
+    Args:
+        capsys: pytest fixture capturing output.
+    """
+    class Tty(io.StringIO):
+        """A stream that claims to be a terminal."""
+
+        def isatty(self) -> bool:
+            """Claim a terminal.
+
+            Returns:
+                True.
+            """
+            return True
+
+    assert not wants_colour(io.StringIO(), {})
+    assert wants_colour(Tty(), {})
+    assert wants_colour(io.StringIO(), {"FORCE_COLOR": "1"})
+    assert not wants_colour(Tty(), {"NO_COLOR": "1", "FORCE_COLOR": "1"})
+    look = Look(colour=True)
+    line = look.passed("done: x", "0:01")
+    assert "\x1b[32m" in line and visible(line) == "  ✔ PASS  done: x" + " " * 37 + " 0:01"
+    assert visible(look.title(f"Result  {look.word(False)}  y")).endswith("═")
+    assert visible(Look().failed("a")) == visible(look.failed("a"))
+    assert visible(look.skipped("s")).startswith("  – SKIP  s")
+    capsys.readouterr()
 
 
 def test_output_order_through_a_pipe(tmp_path: Path) -> None:
@@ -771,7 +818,7 @@ def test_output_order_through_a_pipe(tmp_path: Path) -> None:
     lines = done.stdout.decode().splitlines()
     assert done.returncode == 0, lines
     order = [next(i for i, line in enumerate(lines) if line.startswith(start))
-             for start in ("File 1/1: clip.mp4", "  ... frame 1/1", "  done in ", "Result: ")]
+             for start in ("▶ File 1/1 clip.mp4", "  frame 1/1", "  ✔ PASS  done: ", "  Result: ")]
     assert order == sorted(order), lines
 
 
@@ -790,8 +837,8 @@ def test_done_line_counts_frames_and_notes_thinking(tmp_path: Path) -> None:
         run = AnalysisRun(db, WorkerTransport(worker=worker), AnalysisRequest("m"),
                           lambda event: None, lines.append, clock=lambda: "now")
         assert run.run([str(video)]) == 0
-    assert any(line.startswith("  done in ") and "(1 of 3 frames): Walk" in line for line in lines)
-    assert any(line.startswith("  note: m thought on 2 frame(s) although thinking was off")
+    assert any(line.startswith("  ✔ PASS  done: Walk (1 of 3 frames)") for line in lines)
+    assert any(line.startswith("  ! m thought on 2 frame(s) although thinking was off")
                for line in lines)
 
 
@@ -810,9 +857,11 @@ def test_empty_file_is_skipped_without_the_worker(tmp_path: Path) -> None:
                           lambda event: None, lines.append, clock=lambda: "now")
         assert run.run([str(empty)]) == 0
         assert not db.status()["files"]
-    assert lines[0] == "Analysing 1 file(s) with m on gpu-host:"
-    assert "  skipped, empty file (0 bytes)" in lines
-    assert lines[-1].startswith("Result: 0 done, 0 failed, 1 skipped - ")
+    assert lines[0].startswith("\n══ Analysing 1 file(s) with m on gpu-host ══")
+    assert "empty.mp4  0 bytes" in lines[1]
+    assert any(line.startswith("  – SKIP  skipped: empty file (0 bytes)") for line in lines)
+    assert lines[-2].startswith("\n══ Result  DONE  1 of 1 file(s) handled")
+    assert lines[-1] == "  Result: 0 done, 0 failed, 1 skipped - 0:00 total"
 
 
 def test_database_migrates_schema_one(tmp_path: Path) -> None:

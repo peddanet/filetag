@@ -17,6 +17,7 @@ from filetag.core.flatname import FlatNamer
 from filetag.core.home import Home
 from filetag.core.indexer import Indexer
 from filetag.core.language import LanguageTagger
+from filetag.core.output import Look, wants_colour
 from filetag.core.runcontrol import RunControl, request_reload
 from filetag.core.scanner import Scanner
 from filetag.core.selfrestart import SelfRestart
@@ -268,16 +269,17 @@ class Cli:
 
     @staticmethod
     def _progress(event: dict[str, Any]) -> None:
-        """Print one progress event of the worker.
+        """Print one progress event of the worker, dim, below its file.
 
         Args:
             event: The event.
         """
+        look = Look(wants_colour(sys.stderr))
         if event.get("event") in ("frame", "summary"):
             done, total = int(event.get("done", 0)) + 1, event.get("total", "?")
-            print(f"  ... {event['event']} {done}/{total}", file=sys.stderr, flush=True)
+            print(look.detail(f"{event['event']} {done}/{total}"), file=sys.stderr, flush=True)
         elif event.get("event") == "receive" and event.get("done") == 0:
-            print("  ... sending file", file=sys.stderr, flush=True)
+            print(look.detail("sending file"), file=sys.stderr, flush=True)
 
     def analyze(self, args: argparse.Namespace) -> int:
         """Run the ``analyze`` sub-command.
@@ -297,7 +299,7 @@ class Cli:
         try:
             with Database(self._db_path(args.db)) as db:
                 run = AnalysisRun(db, WorkerTransport(args.host, args.worker), request,
-                                  self._progress, self._say)
+                                  self._progress, self._say, look=Look(wants_colour(sys.stdout)))
                 code = run.run(args.paths, checkpoint=control.switch_wanted)
         finally:
             control.unregister()

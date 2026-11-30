@@ -214,24 +214,34 @@ stored and the file needs a review by a person.
 If a file fails, the run continues with the next file and ends with exit code 1.
 Empty files (0 bytes) are skipped without being sent.
 
-What a run prints:
+What a run prints (in a terminal with colours; in a pipe or log file plain
+text, as here; `NO_COLOR=1` switches colours off, `FORCE_COLOR=1` on):
 
 ~~~text
-Analysing 2 file(s) with qwen3-vl:8b on this machine:
-  1  /home/USER/Videos/harbour.mp4
-  2  /home/USER/Videos/market.mp4
-File 1/2: harbour.mp4
-  ... sending file
-  ... frame 1/6
+══ Analysing 3 file(s) with qwen3-vl:8b-instruct on gpu-box ═══════════
+  1  /home/USER/Videos/harbour.mp4  412.7 MiB
+  2  /home/USER/Videos/market.mp4  88.1 MiB
+  3  /home/USER/Videos/broken.mp4  1.2 GiB
+
+▶ File 1/3 harbour.mp4
+  sending file
+  frame 1/6
   ...
-  done in 3 min 12 s (6 of 6 frames): Boats leaving the harbour at dawn
-File 2/2: market.mp4
-  ...
-Result: 2 done, 0 failed, 0 skipped - 6 min 30 s
+  ✔ PASS  done: Boats leaving the harbour at dawn (6 of 6 frames) 0:17
+
+▶ File 2/3 market.mp4
+  – SKIP  skipped: already analysed with qwen3-vl:8b-instruct 0:00
+
+▶ File 3/3 broken.mp4
+  ✘ FAIL  failed: the video duration cannot be read (ffprobe: moov atom not found) 0:01
+
+══ Result  FAILED  1 of 3 file(s) failed ═══════════════════════════════
+  Result: 1 done, 1 failed, 1 skipped - 0:18 total
+  failed: broken.mp4 (the video duration cannot be read (ffprobe: moov atom not found))
 ~~~
 
 *(4 of 6 frames)* means two frames got no usable description and were left
-out. A line `note: <model> thought on N frame(s) although thinking was off`
+out. A line `! <model> thought on N frame(s) although thinking was off`
 means the model is a *thinking* variant that always thinks: it spends the
 answer budget of a frame on thinking, frames get lost and the run is slow.
 Use a variant without thinking, for example `qwen3-vl:8b-instruct` instead

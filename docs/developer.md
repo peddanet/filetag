@@ -338,7 +338,7 @@ condensed in blocks of 30 captions before title and story are generated.
 ## Update and live update (sequence)
 
 `filetag update` runs the shipped script `src/filetag/data/apply-release.sh`
-(dev-conventions bundle v23, chapters "<tool> update" and "Live update").
+(dev-conventions bundle v24, chapters "<tool> update" and "Live update").
 A long job registers in `<state>/jobs/`; its safe point is the moment after
 a file's analysis is committed.
 
