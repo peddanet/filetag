@@ -83,6 +83,69 @@ gives no model list, or when the model is a thinking model used with
 thinking off (`think_every` other than 1): such a model thinks anyway, loses
 frames and is slow; prefer a variant without thinking (an `-instruct` tag).
 
+## Use case: manage the models of a worker
+
+All commands run as normal user on the controller; the worker talks to
+its own Ollama. Without `--host` the host is `analyze.host` of the
+settings.
+
+~~~bash
+filetag models
+filetag models show qwen3-vl:8b-instruct
+filetag models pull qwen3-vl:8b-instruct
+filetag models ps
+filetag models rm qwen3-vl:8b
+~~~
+
+| Command | What it does |
+|---|---|
+| `filetag models` (`list`) | installed models: name, size, short id, capabilities |
+| `filetag models show MODEL` | capabilities, family, parameters, quantisation, context length; a note for thinking models and for models that cannot read images |
+| `filetag models pull MODEL` | downloads the model on the worker; progress in steps of 10 % |
+| `filetag models ps` | loaded models and the share in GPU memory, with a note below 100 % |
+| `filetag models rm MODEL` | removes the model on the worker after a question `[y/N]`; `-y` without question |
+
+## Use case: compare models
+
+`filetag models bench` sends the same files to one or more models and
+compares them; nothing is stored in the database. The defaults follow the
+measurement of handover v6: at most 6 frames per file, thinking off.
+
+~~~bash
+filetag models bench ~/Videos/bench/*.mp4 --model qwen3-vl:8b-instruct --model qwen3-vl:8b
+~~~
+
+| Option | Meaning |
+|---|---|
+| `--model MODEL` | model to measure, repeatable; default `analyze.model` |
+| `--host HOST` | worker; default `analyze.host` |
+| `--max-frames N` | frames per file, default 6 |
+| `--think-every N` | every N-th frame with thinking, default 0 (never) |
+| `--interval S` | seconds between frames; default `analyze.interval` |
+
+Each file ends with one result line (described frames, frames on which
+the model thought although thinking was off, title, duration). The result
+block lists per model: total time, fastest and slowest file, described
+frames, the thinking leak and the share of the model in GPU memory.
+
+**Integrated GPU.** When a model sits only partly in GPU memory, the run
+prints a note. On a machine with an integrated GPU (for example an AMD
+Radeon 890M) Ollama leaves that GPU out by default; its log then says
+`dropping integrated GPU; to enable, set OLLAMA_IGPU_ENABLE=1`. Enable it
+for the systemd service with a drop-in file. These commands need `sudo`,
+because they write below `/etc/systemd/system` and restart a system
+service; run them on the worker machine:
+
+~~~bash
+sudo mkdir -p /etc/systemd/system/ollama.service.d
+printf '[Service]\nEnvironment="OLLAMA_IGPU_ENABLE=1"\n' | sudo tee /etc/systemd/system/ollama.service.d/igpu.conf
+sudo systemctl daemon-reload
+sudo systemctl restart ollama
+~~~
+
+Then `filetag models bench` again; `filetag models ps` should show
+`100 % GPU`.
+
 ## Use case: check a worker
 
 1. On the machine that will analyse files, run `filetag-worker health`.
@@ -301,7 +364,7 @@ of `qwen3-vl:8b` (which is the thinking variant in the Ollama library).
    applies the patches and releases them with `tools/release.sh`. Used
    archives move to `~/.local/share/filetag/releases/`; older browser copies
    (`... (1).tar.gz`) move to its subfolder `stale/` - nothing is deleted.
-3. `filetag update --host kirechner` also brings the worker host up to the
+3. `filetag update --host gpu-box` also brings the worker host up to the
    newest release (over SSH, with `filetag update --release-only` there).
 
 | Option | Meaning |

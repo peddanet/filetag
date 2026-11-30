@@ -72,7 +72,7 @@ are the same package.
 
 `filetag update` installs a newer release (and applies delivered patch
 archives on a developer machine); running analyses switch to the new release
-after their current file. `filetag update --host kirechner` also updates a
+after their current file. `filetag update --host gpu-box` also updates a
 worker host. Details: `docs/user-guide.md`, "Use case: update filetag".
 
 ## Documentation

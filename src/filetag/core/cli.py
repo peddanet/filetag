@@ -12,6 +12,7 @@ from typing import Any
 
 from filetag import __version__
 from filetag.core.analyze import AnalysisRequest, AnalysisRun, load_prompts
+from filetag.core.bench import Bench, describe, gpu_note
 from filetag.core.database import Database
 from filetag.core.flatname import FlatNamer
 from filetag.core.home import Home
@@ -22,7 +23,7 @@ from filetag.core.runcontrol import RunControl, request_reload
 from filetag.core.scanner import Scanner
 from filetag.core.selfrestart import SelfRestart
 from filetag.core.settings import KEYS, Settings
-from filetag.core.transport import WorkerTransport
+from filetag.core.transport import LOCAL, WorkerTransport
 
 
 class Cli:
@@ -105,10 +106,7 @@ class Cli:
         analyze.add_argument("--force", action="store_true",
                              help="analyse again although a result of this model exists")
         analyze.add_argument("--db", default=None, help="database file")
-        models = sub.add_parser("models", help="list the models of a worker")
-        models.add_argument("--host", default=None,
-                            help="SSH destination; default: analyze.host of the settings")
-        models.add_argument("--worker", default=None, help="worker program on that host")
+        Cli._models_parser(sub)
         Cli._config_parser(sub)
         show = sub.add_parser("show", help="show the newest analysis of a file")
         show.add_argument("file", help="path or start of the file id")
@@ -156,6 +154,32 @@ class Cli:
                                 "release after their current file")
         reload.add_argument("--wait", type=float, default=0.0, metavar="SECONDS",
                             help="wait this long for the answers of the jobs (default 0)")
+
+    @staticmethod
+    def _models_parser(sub: Any) -> None:
+        """Add the ``models`` sub-command.
+
+        Args:
+            sub: Sub-parsers of the main parser.
+        """
+        models = sub.add_parser("models", help="list, inspect, download, remove and compare models of a worker")
+        models.add_argument("action", nargs="?", default="list",
+                            choices=("list", "ps", "show", "pull", "rm", "bench"),
+                            help="list (default): installed models; ps: loaded models and GPU share; "
+                                 "show/pull/rm MODEL; bench FILE...: compare models on the same files")
+        models.add_argument("names", nargs="*", metavar="NAME",
+                            help="model (show, pull, rm) or video files (bench)")
+        models.add_argument("--host", default=None,
+                            help="SSH destination; default: analyze.host of the settings")
+        models.add_argument("--worker", default=None, help="worker program on that host")
+        models.add_argument("--model", action="append", default=[], dest="bench_models", metavar="MODEL",
+                            help="bench: model to measure (repeatable); default analyze.model")
+        models.add_argument("--max-frames", type=int, default=6, help="bench: frames per file (default 6)")
+        models.add_argument("--think-every", type=int, default=0, metavar="N",
+                            help="bench: every N-th frame with thinking (default 0, never)")
+        models.add_argument("--interval", type=float, default=None,
+                            help="bench: seconds between frames; default analyze.interval")
+        models.add_argument("-y", "--yes", action="store_true", help="rm: no question")
 
     @staticmethod
     def _config_parser(sub: Any) -> None:
@@ -339,13 +363,82 @@ class Cli:
             args: Parsed arguments.
 
         Returns:
+            0 on success; 1 when a benchmark file failed or ``rm`` was not
+            confirmed; 2 when names are missing.
+        """
+        settings = Settings(self.home.settings)
+        transport = WorkerTransport(args.host or str(settings.get("analyze.host")), args.worker)
+        if args.action in ("show", "pull", "rm", "bench") and not args.names:
+            what = "video files" if args.action == "bench" else "a model name"
+            print(f"filetag: models {args.action} needs {what}", file=sys.stderr)
+            return 2
+        if args.action == "bench":
+            interval = args.interval or float(str(settings.get("analyze.interval")))
+            requests = [AnalysisRequest(model, interval, args.think_every, args.max_frames, True)
+                        for model in (args.bench_models or [str(settings.get("analyze.model"))])]
+            return Bench(transport, self._progress, self._say,
+                         Look(wants_colour(sys.stdout))).run(args.names, requests)
+        if args.action == "list":
+            for item in transport.models():
+                features = ",".join(item.get("capabilities", []))
+                print(f"{item.get('name', ''):<28} {item.get('size', 0) / 1e9:6.1f} GB  "
+                      f"{item.get('id', ''):<12}  {features}")
+            return 0
+        if args.action == "ps":
+            return self._loaded(transport)
+        for name in args.names:
+            code = self._manage(transport, args.action, name, args.yes)
+            if code:
+                return code
+        return 0
+
+    @staticmethod
+    def _loaded(transport: WorkerTransport) -> int:
+        """Print the loaded models with their GPU share.
+
+        Args:
+            transport: Way to the worker.
+
+        Returns:
             0.
         """
-        host = args.host or str(Settings(self.home.settings).get("analyze.host"))
-        for item in WorkerTransport(host, args.worker).models():
-            features = ",".join(item.get("capabilities", []))
+        loaded = transport.ask("ps")
+        if not loaded:
+            print("no model loaded")
+        for item in loaded:
             print(f"{item.get('name', ''):<28} {item.get('size', 0) / 1e9:6.1f} GB  "
-                  f"{item.get('id', ''):<12}  {features}")
+                  f"{item.get('gpu_percent', 0):3d} % GPU")
+            note = gpu_note(str(item.get("name", "")), int(item.get("gpu_percent", 0)))
+            if note:
+                print(Look(wants_colour(sys.stdout)).note(note))
+        return 0
+
+    def _manage(self, transport: WorkerTransport, action: str, name: str, yes: bool) -> int:
+        """Run ``show``, ``pull`` or ``rm`` for one model.
+
+        Args:
+            transport: Way to the worker.
+            action: ``show``, ``pull`` or ``rm``.
+            name: Model name.
+            yes: ``rm`` without a question.
+
+        Returns:
+            0, or 1 when ``rm`` was not confirmed.
+        """
+        if action == "show":
+            for line in describe(transport.ask("show", name)):
+                print(line)
+            return 0
+        if action == "rm" and not yes:
+            where = "this machine" if transport.host == LOCAL else transport.host
+            answer = self.ask(f"remove the model {name} from {where}? [y/N] ").strip().lower()
+            if answer not in ("y", "j", "yes", "ja"):
+                print(f"not removed: {name}")
+                return 1
+        if action == "pull":
+            print(f"downloading {name} on {transport.host} ...", flush=True)
+        transport.ask(action, name, show_progress=action == "pull")
+        print(f"{'downloaded' if action == 'pull' else 'removed'}: {name}")
         return 0
 
     def config(self, args: argparse.Namespace) -> int:
