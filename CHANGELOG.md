@@ -5,6 +5,8 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-30
+
 ### Fixed
 
 - `filetag analyze` prints every line at once, so a log written with
