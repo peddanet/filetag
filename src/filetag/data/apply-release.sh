@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # apply-release.sh - "filetag update": install a newer release, then apply
-# and release delivered patch archives (dev-conventions bundle v23, chapter
+# and release delivered patch archives (dev-conventions bundle v24, chapter
 # "<tool> update"; port of reference/mediatools-apply-release.sh).
 #
 # Step 1 (everyone): compare the installed release with the newest tag
@@ -10,10 +10,14 @@
 #   switch to it after their current file (filetag reload). With --host the
 #   same step then runs on each named worker host over SSH.
 # Step 2 (developer, needs the clone): patch archives in the download folder,
-#   "filetag-feature-<name>.tar.gz" or "filetag-hotfix-<name>.tar.gz"
-#   (browser copies "... (1).tar.gz": the newest copy is used). Each holds
-#   the patches and patch.info (branch, base, base_tree or blob lines, tree,
-#   release = patch|minor|major|none, message). Per archive one question;
+#   "filetag-feature-<name>-vX.Y.Z.tar.gz" or "filetag-hotfix-<name>-vX.Y.Z.tar.gz"
+#   with the planned version (without "-vX.Y.Z" for release=none and for
+#   older deliveries; browser copies "... (1).tar.gz": the newest copy is
+#   used). Each holds the patches and patch.info (branch, base, base_tree or
+#   blob lines, tree, release = patch|minor|major|none, version = the planned
+#   X.Y.Z, message). A planned version must be the newest tag on origin/main
+#   raised by the part, else the run stops before any change (another
+#   release came first). Per archive one question;
 #   then: guard (base branch equals origin and has the expected tree or
 #   blobs) -> git switch -c <branch> <base> -> git am -> guard (result tree
 #   or blobs) -> tools/release.sh <part> -m <message> --yes (release=none:
@@ -33,7 +37,7 @@
 #     filetag update --list            # only show
 #     filetag update -y                # no questions
 #     filetag update --release-only    # only step 1 (worker hosts)
-#     filetag update --host gpu-box  # step 1 also on that worker host
+#     filetag update --host gpu-box    # step 1 also on that worker host
 #     filetag update --resume          # continue a stopped release
 #     filetag update --abandon         # give up a stopped release
 #   options: --downloads DIR (default ~/Downloads),
@@ -113,6 +117,26 @@ step() { STEP="$1"; echo; echo "=== $STEP"; }
 version_lt() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" = "$1" ]; }
 # value of key $2 in the patch.info file $1
 info() { sed -n "s/^$2=//p" "$1" | head -n 1; }
+# version $1 (X.Y.Z, a leading v is ignored) raised by part $2 (patch|minor|major)
+bump() {
+  local major minor patch
+  IFS=. read -r major minor patch <<< "${1#v}"
+  case "$2" in
+    major) echo "$((major + 1)).0.0" ;;
+    minor) echo "$major.$((minor + 1)).0" ;;
+    patch) echo "$major.$minor.$((patch + 1))" ;;
+  esac
+}
+# duration since second $1 of $SECONDS as m:ss
+took() { local s=$((SECONDS - $1)); printf '%d:%02d' $((s / 60)) $((s % 60)); }
+# split an archive name "<name>-vX.Y.Z" into "<name><TAB>X.Y.Z" (no version: "<name><TAB>")
+split_version() {
+  if [[ "$1" =~ ^(.+)-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+    printf '%s\t%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+  else
+    printf '%s\t\n' "$1"
+  fi
+}
 
 # the installed release: the link of install.sh, else the caller
 installed_version() {
@@ -136,14 +160,17 @@ newest_release() {
     | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -n 1
 }
 
-# newest copy per archive name: lines "kind<TAB>name<TAB>path", oldest first
+# newest copy per archive name (the planned version in the name is not part
+# of the name): lines "kind<TAB>name<TAB>version<TAB>path", oldest first
 scan() {
   find "$DL" -maxdepth 1 -type f -name 'filetag-*.tar.gz' -printf '%T@\t%p\n' \
     | while IFS=$'\t' read -r mtime path; do
         [[ "$(basename "$path")" =~ $NAME_RE ]] || continue
-        printf '%s\t%s\t%s\t%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "$mtime" "$path"
+        local kind="${BASH_REMATCH[1]}" name version
+        IFS=$'\t' read -r name version < <(split_version "${BASH_REMATCH[2]}")
+        printf '%s\t%s\t%s\t%s\t%s\n' "$kind" "$name" "$mtime" "${version:--}" "$path"
       done | sort -t$'\t' -k2,2 -k3,3nr | awk -F'\t' '!seen[$1 FS $2]++' \
-    | sort -t$'\t' -k3,3n | cut -f1,2,4
+    | sort -t$'\t' -k3,3n | cut -f1,2,4,5
 }
 
 # old copies of each archive name: one path per line
@@ -152,7 +179,7 @@ stale() {
     | sort -t$'\t' -k1,1nr | while IFS=$'\t' read -r _mtime path; do
         local base; base="$(basename "$path")"
         if [[ "$base" =~ $NAME_RE ]]; then
-          key="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"
+          key="${BASH_REMATCH[1]}-$(split_version "${BASH_REMATCH[2]}" | cut -f1)"
           if [[ " ${SEEN:-} " == *" $key "* ]]; then echo "$path"; else SEEN="${SEEN:-} $key"; fi
         fi
       done
@@ -229,10 +256,17 @@ done
 mapfile -t FOUND < <(scan)
 mapfile -t STALE < <(stale)
 echo "download folder:   $DL"
-[ ${#FOUND[@]} -gt 0 ] || echo "patch archives:    none"
+if [ ${#FOUND[@]} -gt 0 ]; then
+  echo "patch archives:    ${#FOUND[@]}, applied oldest first"
+else
+  echo "patch archives:    none"
+fi
+number=0
 for line in "${FOUND[@]}"; do
-  IFS=$'\t' read -r kind name path <<< "$line"
-  printf '  pending  %-8s %-28s %s\n' "$kind" "$name" "$(basename "$path")"
+  IFS=$'\t' read -r kind name version path <<< "$line"
+  number=$((number + 1))
+  [ "$version" = "-" ] && planned="" || planned="v$version"
+  printf '  %d  pending  %-8s %-28s %-8s %s\n' "$number" "$kind" "$name" "$planned" "$(basename "$path")"
 done
 for path in "${STALE[@]}"; do
   printf '  stale    %s\n' "$(basename "$path")"
@@ -252,10 +286,15 @@ fi
 # make git log fail with SIGPIPE and the check false)
 applied_in() { git log --format=%T "origin/$1" | grep -x -- "$2" >/dev/null; }
 SKIPPED=()
+DECLINED=()
+RUN_START=$SECONDS
+number=0
 for line in "${FOUND[@]}"; do
-  IFS=$'\t' read -r kind name path <<< "$line"
+  IFS=$'\t' read -r kind name version path <<< "$line"
+  number=$((number + 1))
+  unit_start=$SECONDS
   dir=$(mktemp -d /tmp/filetag-patch.XXXXXX)
-  step "2 $(basename "$path")"
+  step "Archive $number/${#FOUND[@]}  $(basename "$path")"
   tar -xzf "$path" -C "$dir"
   infofile="$(find "$dir" -name patch.info | head -n 1)"
   [ -n "$infofile" ] || { echo "no patch.info in $path"; exit 1; }
@@ -263,7 +302,13 @@ for line in "${FOUND[@]}"; do
   release="$(info "$infofile" release)"; message="$(info "$infofile" message)"
   [ "$branch" = "$kind/$name" ] || { echo "patch.info names $branch, the archive $kind/$name"; exit 1; }
   case "$release" in patch|minor|major|none) ;; *) echo "release=$release?"; exit 1 ;; esac
-  echo "branch $branch from $base, release: $release - $message"
+  planned="$(info "$infofile" version)"
+  [ "$version" = "-" ] || [ "$version" = "$planned" ] \
+    || { echo "STOPP: the archive name says v$version, its patch.info version=${planned:-(none)}"; exit 1; }
+  if [ -n "$planned" ] && [ "$release" = none ]; then
+    echo "STOPP: release=none brings no version, but patch.info plans version=$planned"; exit 1
+  fi
+  echo "branch $branch from $base, release: $release${planned:+ -> v$planned} - $message"
   # An archive whose result tree is already in the history of its base was
   # applied before (by hand or by an earlier run): no question, no guard, the
   # archive moves to the releases folder like a used one.
@@ -273,15 +318,28 @@ for line in "${FOUND[@]}"; do
     mkdir -p "$ARCHIVE"
     mv -v --backup=numbered -- "$path" "$ARCHIVE/$(basename "$path" | sed 's/ ([0-9]*)//')"
     SKIPPED+=("$branch")
+    echo "result: skipped, already applied ($(took "$unit_start"))"
     rm -rf "$dir"
     continue
   fi
+  # The planned version must be the version the release will get: newest tag
+  # on origin/main raised by the part. Otherwise another release came first
+  # and the archive needs a new number (and probably a new base).
+  if [ -n "$planned" ]; then
+    newest_tag="$(git tag --merged origin/main --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)"
+    expected="$(bump "${newest_tag:-v0.0.0}" "$release")"
+    [ "$expected" = "$planned" ] || {
+      echo "STOPP: planned v$planned, but the release would be v$expected (newest tag ${newest_tag:-none} + $release)"
+      echo "       another release came first - ask for a new archive"; exit 1; }
+  fi
   if [ "$YES" -eq 0 ]; then
     if [ "$release" = none ]; then question="merge into $base (no release)"; else
-      question="apply and publish as $release"; fi
+      question="apply and publish as $release${planned:+ (v$planned)}"; fi
     printf '\a'
     read -r -p "$branch $question? [y/N] " answer || answer=""
-    [[ "$answer" =~ ^[jJyY]$ ]] || { echo "skipped: $branch"; rm -rf "$dir"; continue; }
+    [[ "$answer" =~ ^[jJyY]$ ]] || {
+      echo "skipped: $branch"; DECLINED+=("$branch")
+      echo "result: skipped, not confirmed ($(took "$unit_start"))"; rm -rf "$dir"; continue; }
   fi
 
   git fetch --quiet --tags origin
@@ -325,6 +383,11 @@ for line in "${FOUND[@]}"; do
   mkdir -p "$ARCHIVE"
   mv -v --backup=numbered -- "$path" "$ARCHIVE/$(basename "$path" | sed 's/ ([0-9]*)//')"
   APPLIED+=("$branch")
+  if [ "$release" = none ]; then
+    echo "result: done, merged into $base without release ($(took "$unit_start"))"
+  else
+    echo "result: done, released as $release${planned:+ v$planned} ($(took "$unit_start"))"
+  fi
   rm -rf "$dir"
   if [ "$release" != none ]; then
     [ "${line}" = "${FOUND[-1]}" ] || echo "further archives: run 'filetag update' again"
@@ -344,4 +407,8 @@ fi
 step "done"
 if [ ${#APPLIED[@]} -gt 0 ]; then echo "applied: ${APPLIED[*]}"; else echo "no patch applied"; fi
 [ ${#SKIPPED[@]} -eq 0 ] || echo "applied before: ${SKIPPED[*]}"
+[ ${#DECLINED[@]} -eq 0 ] || echo "not confirmed: ${DECLINED[*]}"
+if [ ${#FOUND[@]} -gt 0 ]; then
+  echo "Result: ${#APPLIED[@]} applied, $((${#SKIPPED[@]} + ${#DECLINED[@]})) skipped - $(took "$RUN_START") total"
+fi
 echo "log: $LOG"
