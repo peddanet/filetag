@@ -5,6 +5,8 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-30
+
 ### Added
 
 - Patch archives carry their planned version: `filetag-<kind>-<name>-vX.Y.Z.tar.gz`
