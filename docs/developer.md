@@ -371,25 +371,37 @@ it handled, the new process starts its own run.
 A side function: it cuts a long recording (a conference livestream) into
 typed pieces that cover the stream without a gap. It does not touch the
 analysis path, the database or the worker protocol. The package holds the
-pure logic of the prototype `aicd_split` v12 (verified on three rooms, 31
-talks); media access, the command `filetag split` and the GUI follow.
+logic of the prototype `aicd_split` v12 (verified on three rooms, 31
+talks); the media access is in `filetag.worker.media`, the worker action
+`filetag-worker segment` runs it on the host of the recording (rule R3).
+The command `filetag split` on the controller and the GUI follow.
 
 ~~~mermaid
 flowchart LR
     T[timetable.csv] --> C[StreamClock: clock time to position]
-    C --> P[picture search: card anchor and bounds - later increment]
+    C --> P[locate: card anchor, card bounds, picture start]
     P --> S[by_sound: starts and ends in pauses]
     S --> F[apply_fixes: fixes.csv]
     F --> M[mark_silent_pre: silent pre-programme joins the pause]
     M --> X[plan_pieces: contiguous pieces, names]
+    X --> K[cut_pieces: stream copy, keep unchanged, park the rest]
 ~~~
 
 | Module | Content |
 |---|---|
-| `timetable` | `Slot`, `parse_timetable`, `StreamClock` (time zone of the event, stream start in UTC) |
+| `timetable` | `Slot`, `parse_timetable`, `StreamClock` (time zone of the event, stream start in UTC); stop words of v12 |
+| `frames` | prompts of v12, `FrameCache` (answers per model, prompt version and second in `frames.json`; import of the prototype's `ocr.json`/`kind.json`), `FrameModel`, `ollama_ask` |
+| `picture` | `score`, `CardTracker` (thumbnail proposal), `Verifier` (model check, bisection), `locate`; all values in `PictureSettings` |
 | `sound` | `silences` (dB below the speech level), `by_sound`, `is_silent`, `mark_silent_pre`; all thresholds in `SoundSettings` (were fixed in v12) |
 | `fixes` | `parse_fixes`, `apply_fixes` for `fixes.csv` (`start`, `end`, `clip`, `part`) |
 | `pieces` | `Talk`, `Piece`, `plan_pieces`, `pieces_csv` |
+| `plan` | `SplitJob`, `plan_recording` (the order above), `plan_csv`, `plan_json` |
+| `cutter` | `cut_pieces`, `park`: unchanged files stay, changed and stale ones move to `geloescht` (`<name>.~N~` for older ones, never overwritten) |
+
+Media adapters in `filetag.worker.media.MediaTools`: `levels` (ffmpeg,
+mono, 8 kHz, s16le, RMS in dBFS per 0.5 s), `thumb` (64 x 36 grey),
+`jpeg` (frame for the model), `cut` (`-c copy`, metadata, `-n`). Every
+failure names the last line of ffmpeg's error output.
 
 Rules of `plan_pieces`:
 
@@ -402,8 +414,16 @@ Rules of `plan_pieces`:
   (at the very start to the next one); v12 dropped it, so the stream end of
   room 3 (18 s) was missing. Talk pieces are never merged away.
 
-Golden data: `tests/test_split.py` reproduces the owner's confirmed final
-cut of room 3 (27 files, invented speaker names).
+Golden data:
+
+* `tests/test_split.py` reproduces the owner's confirmed final cut of
+  room 3 (27 files, invented speaker names);
+* `tests/test_split_picture.py` reproduces anchor, card bounds, picture
+  start and status of all 31 talks of the v12 runs from
+  `tests/data/split/room<N>.json`: the model answers of those runs (frame
+  classes unchanged, frame texts reduced to the timetable words they matched,
+  names and titles replaced by invented words) and the exact thumbnail
+  proposals, recovered from the rounded log lines. No model, no video.
 
 ## Workflow
 

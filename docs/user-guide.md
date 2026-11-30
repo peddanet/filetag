@@ -146,6 +146,34 @@ sudo systemctl restart ollama
 Then `filetag models bench` again; `filetag models ps` should show
 `100 % GPU`.
 
+## Use case: split a conference recording along its timetable (preview)
+
+A livestream of a conference room becomes one file per talk, with the
+pauses and the talk around it in files of their own; together the files
+cover the whole recording. The action runs on the computer where the
+recording lies (it is not copied anywhere); `filetag split` on the
+controller follows in a later release.
+
+~~~bash
+filetag-worker segment ~/Videos/room1.mp4 --timetable ~/Videos/room1.csv --day 2026-11-19 --stream-start "2026-11-19 08:15:50" --model qwen3-vl:8b-instruct --workdir ~/Videos/room1-split --prefix SEO2026 --event "SEO Day 2026" > ~/Videos/room1-split.json
+~~~
+
+| Option | Meaning |
+|---|---|
+| `--timetable CSV` | `start;end;speaker;title;kind` with local times, `kind` = `talk` or `break` |
+| `--day`, `--stream-start` | date of the event and the stream start in UTC (yt-dlp `release_timestamp`) |
+| `--tz` | time zone of the timetable, default `Europe/Berlin` |
+| `--model` | vision model in Ollama |
+| `--workdir` | `frames.json` (model answers, reused by the next run), `plan.csv`, `pieces.csv` |
+| `--fixes CSV` | boundaries set by hand; default `<workdir>/fixes.csv` if it exists |
+| `--import-prototype DIR` | take over `ocr.json` and `kind.json` of `aicd_split`, answered by `--model` |
+| `--no-sound` | boundaries from the picture only |
+| `--cut`, `--outdir` | cut the files (no re-encoding) into `<workdir>/pieces` or `--outdir` |
+
+Look at the lines `CHECK:` and at `plan.csv` (columns `status`, `note`)
+before cutting. Cutting again keeps unchanged files and moves changed or
+stale ones into the subfolder `geloescht`; nothing is deleted.
+
 ## Use case: check a worker
 
 1. On the machine that will analyse files, run `filetag-worker health`.

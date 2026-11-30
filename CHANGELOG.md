@@ -5,6 +5,31 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `filetag-worker segment VIDEO --timetable CSV --day DATE --stream-start UTC
+  --model M --workdir DIR` plans the split of a recording on the host where
+  it lies: announcement cards found by frame text and frame class (picture
+  search of the prototype `aicd_split` v12), boundaries moved into the pauses
+  of the sound track, `fixes.csv` applied, pieces that cover the whole
+  recording. Progress in units on standard error (`Talk n/N`, one result
+  line per talk, `Result:` with counts and total time), the plan as JSON on
+  standard output, `plan.csv` and `pieces.csv` in the work folder.
+  `--cut` cuts the pieces without re-encoding; unchanged files are kept,
+  changed and stale ones are moved to `geloescht` (older ones there become
+  `<name>.~1~`), nothing is deleted or overwritten.
+- Model answers of the picture search are cached in `<workdir>/frames.json`
+  per model, prompt version and second; `--import-prototype FOLDER` takes
+  over `ocr.json` and `kind.json` of `aicd_split` as answers of `--model`.
+- Media adapters: sound levels, thumbnails, JPEG frames and stream-copy cuts
+  through ffmpeg; every failure names ffmpeg's last error line.
+
+### Fixed
+
+- The stop words of the timetable titles are those of the verified prototype
+  v12 again (the port of 0.3.0 had a different list, so words such as "ohne"
+  counted as title words and moved anchors).
+
 ## [0.7.0] - 2026-11-30
 
 ### Added

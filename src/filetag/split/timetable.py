@@ -10,8 +10,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+# stop words of prototype v12 (verified on 31 talks); title words in this set never count
 STOP = {"und", "der", "die", "das", "von", "zum", "mit", "fur", "the", "and", "for",
-        "with", "from", "your", "how", "what", "wie", "ein", "eine", "auf", "den", "dem"}
+        "with", "ein", "eine", "wie", "was", "ohne", "ins", "auf", "den", "dem", "des",
+        "gmbh", "eg", "ag", "ich", "mein", "kann", "jetzt", "selbst", "next", "era"}
 
 
 def tokens(text: str) -> list[str]:
