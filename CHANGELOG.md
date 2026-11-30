@@ -5,6 +5,8 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-30
+
 ### Added
 
 - `filetag-worker segment VIDEO --timetable CSV --day DATE --stream-start UTC
