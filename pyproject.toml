@@ -43,7 +43,7 @@ version = { attr = "filetag.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-"filetag" = ["data/*.sh"]
+"filetag" = ["data/*.sh", "data/*.ini"]
 "filetag.providers" = ["profiles/*.json"]
 
 # --- pytest -----------------------------------------------------------------

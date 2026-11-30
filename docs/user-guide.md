@@ -42,6 +42,47 @@ Back up `~/.config/filetag/` and `~/.local/state/filetag/`; the venv is
 rebuilt by `install.sh`, the cache is expendable. More:
 [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir-spec/latest/).
 
+## Use case: set the defaults (settings file)
+
+Host, model and frame options of `filetag analyze` and `filetag models` come
+from `~/.config/filetag/filetag.ini`; an option on the command line wins over
+the file, a key missing in the file takes the built-in default. All commands
+run as normal user and write only below `~/.config/filetag/`.
+
+~~~bash
+filetag config init
+filetag config set analyze.host gpu-box
+filetag config set analyze.model qwen3-vl:8b-instruct
+filetag config
+~~~
+
+1. `filetag config init` writes the commented template (mode 600); an
+   existing file is left unchanged.
+2. `filetag config set <section>.<key> <value>` checks the value and changes
+   only that line; the comments stay. `gpu-box` stands for the SSH name of
+   your worker machine.
+3. `filetag config` (the same as `filetag config show`) lists every setting,
+   its value, its source (`file` or `default`) and what it means;
+   `filetag config path` prints only the path of the file.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `analyze.host` | `local` | SSH destination of the worker; `local` = this machine |
+| `analyze.model` | `qwen3-vl:8b-instruct` | Ollama model for the frames |
+| `analyze.interval` | `5` | seconds between two frames |
+| `analyze.think_every` | `6` | every N-th frame with thinking; 0 never, 1 always (only for models that can think) |
+| `analyze.max_frames` | `0` | upper limit of frames per file; 0 = no limit |
+
+An unknown key or a value that does not fit stops every command that reads
+the file, with file, key and reason. A sample with every key is
+`examples/config.ini.sample` in the repository.
+
+Before the first file `filetag analyze` asks the worker for the model and
+prints a note (`!`) when the model is not installed there, when the worker
+gives no model list, or when the model is a thinking model used with
+thinking off (`think_every` other than 1): such a model thinks anyway, loses
+frames and is slow; prefer a variant without thinking (an `-instruct` tag).
+
 ## Use case: check a worker
 
 1. On the machine that will analyse files, run `filetag-worker health`.
@@ -181,7 +222,8 @@ The controller keeps the archive and the database; the worker only computes.
 2. On the worker: install Ollama and a model that reads images.
 3. Make sure `ssh WORKER true` works **without a password prompt**. filetag
    uses SSH keys only (`BatchMode=yes`).
-4. List the models: `filetag models --host WORKER`.
+4. List the models: `filetag models --host WORKER`. To make WORKER the
+   default, run `filetag config set analyze.host WORKER` once.
 5. Analyse one file:
 
    ~~~bash
@@ -197,11 +239,11 @@ controller. The copy is removed at the end of the job.
 
 | Option | Meaning |
 |---|---|
-| `--host WORKER` | SSH destination; without it the worker runs on this machine |
-| `--model NAME` | model of this run |
-| `--interval S` | seconds between frames, default 5 |
-| `--think-every N` | every N-th frame with thinking; `1` always, `0` never, default 6 |
-| `--max-frames N` | upper limit of frames per file |
+| `--host WORKER` | SSH destination; default `analyze.host` of the settings (`local` = this machine) |
+| `--model NAME` | model of this run; default `analyze.model` (`qwen3-vl:8b-instruct`) |
+| `--interval S` | seconds between frames; default `analyze.interval` (5) |
+| `--think-every N` | every N-th frame with thinking; `1` always, `0` never; default `analyze.think_every` (6) |
+| `--max-frames N` | upper limit of frames per file; default `analyze.max_frames` (0 = none) |
 | `--prompt FILE`, `--summary-prompt FILE` | own instructions for this run |
 | `--force` | analyse again although this model already has a result |
 
@@ -214,24 +256,34 @@ stored and the file needs a review by a person.
 If a file fails, the run continues with the next file and ends with exit code 1.
 Empty files (0 bytes) are skipped without being sent.
 
-What a run prints:
+What a run prints (in a terminal with colours; in a pipe or log file plain
+text, as here; `NO_COLOR=1` switches colours off, `FORCE_COLOR=1` on):
 
 ~~~text
-Analysing 2 file(s) with qwen3-vl:8b on this machine:
-  1  /home/USER/Videos/harbour.mp4
-  2  /home/USER/Videos/market.mp4
-File 1/2: harbour.mp4
-  ... sending file
-  ... frame 1/6
+══ Analysing 3 file(s) with qwen3-vl:8b-instruct on gpu-box ═══════════
+  1  /home/USER/Videos/harbour.mp4  412.7 MiB
+  2  /home/USER/Videos/market.mp4  88.1 MiB
+  3  /home/USER/Videos/broken.mp4  1.2 GiB
+
+▶ File 1/3 harbour.mp4
+  sending file
+  frame 1/6
   ...
-  done in 3 min 12 s (6 of 6 frames): Boats leaving the harbour at dawn
-File 2/2: market.mp4
-  ...
-Result: 2 done, 0 failed, 0 skipped - 6 min 30 s
+  ✔ PASS  done: Boats leaving the harbour at dawn (6 of 6 frames) 0:17
+
+▶ File 2/3 market.mp4
+  – SKIP  skipped: already analysed with qwen3-vl:8b-instruct 0:00
+
+▶ File 3/3 broken.mp4
+  ✘ FAIL  failed: the video duration cannot be read (ffprobe: moov atom not found) 0:01
+
+══ Result  FAILED  1 of 3 file(s) failed ═══════════════════════════════
+  Result: 1 done, 1 failed, 1 skipped - 0:18 total
+  failed: broken.mp4 (the video duration cannot be read (ffprobe: moov atom not found))
 ~~~
 
 *(4 of 6 frames)* means two frames got no usable description and were left
-out. A line `note: <model> thought on N frame(s) although thinking was off`
+out. A line `! <model> thought on N frame(s) although thinking was off`
 means the model is a *thinking* variant that always thinks: it spends the
 answer budget of a frame on thinking, frames get lost and the run is slow.
 Use a variant without thinking, for example `qwen3-vl:8b-instruct` instead

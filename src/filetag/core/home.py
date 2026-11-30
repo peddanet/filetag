@@ -70,6 +70,15 @@ class Home:
         return self.root / DATABASE
 
     @property
+    def settings(self) -> Path:
+        """Path of the settings file.
+
+        Returns:
+            ``<config folder>/filetag.ini``.
+        """
+        return self.config / "filetag.ini"
+
+    @property
     def prompts(self) -> Path:
         """Folder of the private prompt files.
 

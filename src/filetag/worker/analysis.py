@@ -16,7 +16,7 @@ from filetag.worker.errors import FlaggedContent, WorkerError
 from filetag.worker.media import MediaTools
 from filetag.worker.ollama import OllamaClient
 
-DEFAULT_MODEL = "qwen3.8:27b"
+DEFAULT_MODEL = "qwen3-vl:8b-instruct"
 DEFAULT_CAPTION_PROMPT = (
     "Describe this video frame factually for a private searchable archive, in English, in two "
     "to four sentences. Name the number of people, their clothing, what they are doing, the "
