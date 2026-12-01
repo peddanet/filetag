@@ -199,6 +199,31 @@ class MediaTools:
             values.append(20 * math.log10(math.sqrt(power) / 32768 + 1e-9))
         return values
 
+    def pcm16(self, video: Path, start: float, end: float, rate: int = 16000) -> bytes:
+        """Decode the sound of a stretch as mono, signed 16 bit, little-endian samples.
+
+        The arguments are those of the prototype ``aicd_listen`` v2, which wrote
+        the same samples into a WAV file; here they stay in memory.
+
+        Args:
+            video: Video file.
+            start: First second.
+            end: Last second.
+            rate: Samples per second (16000 for the speech model).
+
+        Returns:
+            The raw samples.
+
+        Raises:
+            WorkerError: ffmpeg could not decode the sound.
+        """
+        done = self.runner([self._program("ffmpeg"), "-v", "error", "-ss", f"{start:.2f}", "-t",
+                            f"{end - start:.2f}", "-i", str(video), "-vn", "-ac", "1", "-ar", str(rate),
+                            "-c:a", "pcm_s16le", "-f", "s16le", "-"])
+        if done.returncode != 0 or not done.stdout:
+            raise WorkerError(f"the sound from {start:.0f} s cannot be read{self._cause(done)}")
+        return done.stdout[:len(done.stdout) // 2 * 2]
+
     def cut(self, video: Path, start: float, end: float, target: Path,
             tags: dict[str, str] | None = None) -> Path:
         """Copy a stretch of a video into a new file without re-encoding.

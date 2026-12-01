@@ -461,6 +461,63 @@ Golden data:
   names and titles replaced by invented words) and the exact thumbnail
   proposals, recovered from the rounded log lines. No model, no video.
 
+## Listening windows (`filetag listen`)
+
+Port of the prototype `aicd_listen` v2: transcript, loudness and pauses of
+chosen windows, the evidence for boundaries where the sound alone fails
+(changeovers with speech). `filetag listen` (`filetag.core.listen`) starts
+`filetag-worker listen` (`filetag.worker.listen`) on the host of the
+recording (`split.host`, else `analyze.host`; rule R3) and shows its
+progress; the answer is JSON with the lines of every window.
+
+~~~mermaid
+sequenceDiagram
+    participant C as filetag listen (controller)
+    participant W as filetag-worker listen (host of the recording)
+    participant F as ffmpeg
+    participant M as faster-whisper (CPU, int8)
+    C->>W: listen VIDEO START-END ... --model --language --pause
+    loop every window (one unit)
+        alt listen-<window>-<model>.txt exists and no --force
+            W->>W: read it back ("kept")
+        else
+            W->>F: -ss START -t LEN, mono, 16 kHz, s16le to standard output
+            F-->>W: samples (memory only, no file)
+            W->>W: loudness per 0.5 s, pauses (20 dB silence, 9 dB quiet)
+            W->>M: transcribe(float32 samples, beam 1, no VAD, no previous text)
+            M-->>W: segments
+            W->>W: window_lines, write the file (old one to geloescht with --force)
+        end
+    end
+    W-->>C: JSON {workdir, model, windows: [{window, file, outcome, lines}]}
+    C->>C: --out FILE: all lines in one file (prototype format)
+~~~
+
+| Module | Content |
+|---|---|
+| `filetag.split.listen` | standard library only (the controller imports it): `Window`, `parse_window`, `pauses`, `mean_db`, `window_lines`, `counts` |
+| `filetag.worker.listen` | `loudness` (numpy, exact sum of squares), `whisper_model` (imported on first use: the import takes more than a second), `Transcriber`, `ListenAction` |
+| `filetag.worker.media` | `pcm16`: the ffmpeg arguments of the prototype, output to a pipe instead of a WAV file |
+
+The output equals the prototype line by line, including two weaknesses
+kept on purpose (owner, 2026-11-30): a quiet stretch is listed beside the
+silence it contains, and text the model invents in a pause stays (its level
+shows it). Verified in the sandbox: prototype and port, both with the same
+fake model, give identical files for a generated recording (same samples,
+same levels, same pauses).
+
+Deviation from coding rule 2 of `CONTRIBUTING.md` (owner's decision,
+2026-11-30): faster-whisper and numpy are required dependencies of the
+distribution, not an optional extra; `install.sh` installs no extras. The
+controller still loads neither: `filetag.core` imports only the
+standard-library part `filetag.split.listen`.
+
+Tests: `tests/test_listen.py` compares the loudness with the prototype's
+arithmetic and runs controller and worker with a fake model whose segments
+depend on the samples. Transcripts of real recordings are not part of the
+repository (private speech); the acceptance compares a window of room 3
+with the prototype's transcript on the host of the recording.
+
 ## Workflow
 
 Branching model, quality gates and coding rules: `CONTRIBUTING.md`.

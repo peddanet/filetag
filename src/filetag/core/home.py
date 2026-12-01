@@ -33,13 +33,16 @@ class Home:
 
     By default the XDG layout: the database and logs below
     ``$XDG_STATE_HOME/filetag`` (``~/.local/state/filetag``), settings and the
-    private prompts below ``$XDG_CONFIG_HOME/filetag`` (``~/.config/filetag``).
+    private prompts below ``$XDG_CONFIG_HOME/filetag`` (``~/.config/filetag``),
+    re-creatable downloads such as speech models below ``$XDG_CACHE_HOME/filetag``
+    (``~/.cache/filetag``).
     ``$FILETAG_HOME`` puts everything into that one folder instead (tests,
     portable setups).
 
     Attributes:
         root: Folder of the database (state folder).
         config: Folder of settings and prompts.
+        cache: Folder of re-creatable downloads (speech models).
         single: True when ``$FILETAG_HOME`` is set.
     """
 
@@ -56,9 +59,11 @@ class Home:
         if given:
             self.root = Path(given).expanduser()
             self.config = self.root
+            self.cache = self.root / "cache"
         else:
             self.root = _xdg(env, "XDG_STATE_HOME", ".local/state") / TOOL
             self.config = _xdg(env, "XDG_CONFIG_HOME", ".config") / TOOL
+            self.cache = _xdg(env, "XDG_CACHE_HOME", ".cache") / TOOL
 
     @property
     def database(self) -> Path:

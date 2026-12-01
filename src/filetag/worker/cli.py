@@ -17,6 +17,8 @@ from filetag.worker.health import Health
 from filetag.worker.jobrunner import JobRunner
 from filetag.worker.ollama import OllamaClient
 from filetag.worker import pieces
+from filetag.worker.listen import ListenAction
+from filetag.worker.listen import add_parser as add_listen_parser
 from filetag.worker.segment import SegmentAction, add_parser
 
 
@@ -114,6 +116,7 @@ class WorkerCli:
         sub.add_parser("job", help="run one job: job line and file on standard input")
         add_parser(sub)
         pieces.add_parser(sub)
+        add_listen_parser(sub)
         return parser
 
     def providers(self) -> int:
@@ -195,7 +198,8 @@ class WorkerCli:
         args = self.parser().parse_args(list(argv))
         plain: dict[str, Callable[[], int]] = {
             "providers": self.providers, "models": self.models, "job": self.job,
-            "segment": lambda: SegmentAction(client=self.client).run(args), "pieces": lambda: pieces.run(args)}
+            "segment": lambda: SegmentAction(client=self.client).run(args), "pieces": lambda: pieces.run(args),
+            "listen": lambda: ListenAction().run(args)}
         if args.command in plain:
             return plain[args.command]()
         if args.command in ("ps", "show", "pull", "rm"):

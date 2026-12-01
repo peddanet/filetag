@@ -5,6 +5,33 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-01
+
+### Added
+
+- `filetag listen VIDEO START-END ...` transcribes chosen windows of a
+  recording on the host where it lies (`split.host`, else `analyze.host`;
+  the recording is not copied): faster-whisper on the CPU (`int8`, all
+  cores), loudness per 0.5 s and pauses (`silence` 20 dB, `quiet` 9 dB below
+  the speech of the window). The output equals the prototype `aicd_listen`
+  v2 line by line. One unit per window; a window transcribed before with
+  the same model is read back, `--force` transcribes it again and moves the
+  old file to `geloescht`. `--out FILE` writes all windows into one file on
+  this machine.
+- Worker action `filetag-worker listen VIDEO START-END ... [--model]
+  [--language] [--pause] [--workdir] [--model-dir] [--force]`: transcripts
+  in `<state folder>/split/<recording name>/listen-H_MM_SS-H_MM_SS-<model>.txt`,
+  the speech model downloaded once into `~/.cache/filetag/whisper`.
+- Settings `listen.model` (`small`), `listen.language` (`de`),
+  `listen.pause` (5 s).
+
+### Changed
+
+- The distribution now requires `faster-whisper` (1.2.1 or newer, below 2)
+  and `numpy`; `install.sh` installs them into the venv. This deviates from
+  coding rule 2 of `CONTRIBUTING.md` (heavy dependencies as optional
+  extras) by decision of the owner.
+
 ## [0.9.0] - 2026-11-30
 
 ### Added
