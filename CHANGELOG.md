@@ -5,6 +5,8 @@ versions: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-01
+
 ### Added
 
 - `filetag listen VIDEO START-END ...` transcribes chosen windows of a
