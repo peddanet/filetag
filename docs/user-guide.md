@@ -191,6 +191,47 @@ The worker action behind it can also be called directly on the host of
 the recording: `filetag-worker segment VIDEO --timetable CSV --day ...
 --stream-start ... --model ...`; see `filetag-worker segment --help`.
 
+## Use case: listen to critical stretches of a recording
+
+Where the sound alone cannot decide a boundary (changeovers with speech,
+warm-up talks, a panel), a transcript shows what is said and how loud it
+is, second by second. `filetag listen` transcribes chosen windows on the
+computer where the recording lies (`split.host`, else `analyze.host`) with
+the speech model faster-whisper on its CPU; the recording is not copied.
+
+~~~bash
+filetag listen ~/Videos/room3.mp4 6:08:00-6:24:00 7:28:00-8:45:00 --out ~/Videos/room3-listen.txt
+~~~
+
+Every window starts with a header; then, sorted by position, one line per
+spoken segment with its mean level and one per pause:
+
+~~~text
+=== window 6:08:00 - 6:24:00 (16.0 min) ===
+6:08:00  [-33.2 dB] Lorem ipsum dolor sit amet.
+6:11:28  pause quiet 8 s until 6:11:35
+6:11:28  pause silence 7 s until 6:11:35
+~~~
+
+`silence` is 20 dB below the speech of the window, `quiet` 9 dB. A quiet
+stretch is listed beside the silence it contains, and a line with a very
+low level (about -70 dB) in a pause is text the model invented; both are
+kept as in the verified prototype.
+
+| Option | Meaning |
+|---|---|
+| `VIDEO` | path of the recording on its host (`~` is resolved there) |
+| `START-END ...` | windows in `H:MM:SS` of the recording |
+| `--host` | default `split.host`, then `analyze.host` |
+| `--model`, `--language`, `--pause` | default `listen.model` (`small`), `listen.language` (`de`), `listen.pause` (5 s) |
+| `--workdir DIR` | on the host of the recording, default `~/.local/state/filetag/split/<name>` there: one file `listen-H_MM_SS-H_MM_SS-<model>.txt` per window |
+| `--force` | transcribe again; otherwise a window done before with the same model is read back |
+| `--out FILE` | also write all windows into one file on this machine; an older file moves to `geloescht` |
+
+The first run on a computer downloads the speech model into
+`~/.cache/filetag/whisper` there (`small`: about 0.5 GB). The worker action
+behind it: `filetag-worker listen VIDEO START-END ...`.
+
 ## Use case: check a worker
 
 1. On the machine that will analyse files, run `filetag-worker health`.

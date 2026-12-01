@@ -166,6 +166,9 @@ KEYS = (
     Key("split", "tz", "Europe/Berlin", _zone, "time zone of the timetables"),
     Key("split", "store", "ask", _store, "where cut pieces stay: ask, worker, local, both"),
     Key("split", "local_dir", "~/Videos/filetag-split", _text, "folder on this machine for local copies"),
+    Key("listen", "model", "small", _text, "faster-whisper model of filetag listen"),
+    Key("listen", "language", "de", _text, "language of the speech in the recordings"),
+    Key("listen", "pause", "5", _seconds, "shortest pause in seconds that a transcript lists"),
 )
 BY_NAME = {key.dotted: key for key in KEYS}
 

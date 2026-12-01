@@ -19,7 +19,12 @@ classifiers = [
   "Operating System :: POSIX :: Linux",
   "Environment :: Console",
 ]
-dependencies = []
+# faster-whisper transcribes the listening windows on the CPU (filetag listen);
+# numpy carries the samples from ffmpeg to the model without a file.
+dependencies = [
+  "faster-whisper>=1.2.1,<2",
+  "numpy>=1.26",
+]
 
 [project.optional-dependencies]
 dev = [
@@ -91,6 +96,11 @@ check_untyped_defs = true
 warn_unused_ignores = true
 warn_redundant_casts = true
 warn_unreachable = true
+
+[[tool.mypy.overrides]]
+# faster-whisper ships no type information (no py.typed)
+module = ["faster_whisper", "faster_whisper.*"]
+ignore_missing_imports = true
 
 # --- coverage ---------------------------------------------------------------
 [tool.coverage.run]

@@ -23,6 +23,8 @@ from filetag.core.runcontrol import RunControl, request_reload
 from filetag.core.scanner import Scanner
 from filetag.core.selfrestart import SelfRestart
 from filetag.core.settings import KEYS, Settings
+from filetag.core.listen import ListenCommand
+from filetag.core.listen import add_parser as add_listen_parser
 from filetag.core.split import SplitCommand
 from filetag.core.split import add_parser as add_split_parser
 from filetag.core.transport import LOCAL, WorkerTransport
@@ -111,6 +113,7 @@ class Cli:
         Cli._models_parser(sub)
         Cli._config_parser(sub)
         add_split_parser(sub)
+        add_listen_parser(sub)
         show = sub.add_parser("show", help="show the newest analysis of a file")
         show.add_argument("file", help="path or start of the file id")
         show.add_argument("--captions", action="store_true", help="also print the frame texts")
@@ -565,6 +568,17 @@ class Cli:
         """
         return SplitCommand(Settings(self.home.settings), self._db_path(args.db), self.ask).run(args)
 
+    def listen(self, args: argparse.Namespace) -> int:
+        """Run the ``listen`` sub-command.
+
+        Args:
+            args: Parsed arguments.
+
+        Returns:
+            0 on success, 1 when the worker failed.
+        """
+        return ListenCommand(Settings(self.home.settings)).run(args)
+
     def run(self, argv: Sequence[str]) -> int:
         """Run the command line.
 
@@ -580,7 +594,8 @@ class Cli:
             handler = {"scan": self.scan, "status": self.status, "analyze": self.analyze,
                        "models": self.models, "show": self.show, "search": self.search,
                        "update": self.update, "reload": self.reload,
-                       "forget": self.forget, "config": self.config, "split": self.split}.get(args.command)
+                       "forget": self.forget, "config": self.config, "split": self.split,
+                       "listen": self.listen}.get(args.command)
             if handler is not None:
                 return handler(args)
             tag = self.tagger.title_tag(args.lang)

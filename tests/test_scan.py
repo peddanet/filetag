@@ -65,12 +65,16 @@ def test_home_default_env_and_ensure(tmp_path: Path) -> None:
     default = Home({})
     assert default.database == Path.home() / ".local" / "state" / "filetag" / "filetag.db"
     assert default.prompts == Path.home() / ".config" / "filetag" / "prompts"
-    xdg = Home({"XDG_STATE_HOME": str(tmp_path / "s"), "XDG_CONFIG_HOME": "relative"})
+    assert default.cache == Path.home() / ".cache" / "filetag"
+    xdg = Home({"XDG_STATE_HOME": str(tmp_path / "s"), "XDG_CONFIG_HOME": "relative",
+                "XDG_CACHE_HOME": str(tmp_path / "k")})
+    assert xdg.cache == tmp_path / "k" / "filetag"
     assert xdg.database == tmp_path / "s" / "filetag" / "filetag.db"
     assert xdg.prompts == Path.home() / ".config" / "filetag" / "prompts"
     home = Home({"FILETAG_HOME": str(tmp_path / "h")})
     assert home.database == tmp_path / "h" / "filetag.db"
     assert home.prompts == tmp_path / "h" / "prompts"
+    assert home.cache == tmp_path / "h" / "cache"
     assert home.ensure().is_dir()
     assert (tmp_path / "h").stat().st_mode & 0o777 == 0o700
     assert Home().root.is_absolute()
